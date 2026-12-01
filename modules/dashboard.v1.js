@@ -1497,6 +1497,8 @@ async function hent(d){
   const segOf = {}; segRows.forEach(p => { if(Array.isArray(p.segmenter) && p.segmenter.length) (segOf[p.element_id] = segOf[p.element_id] || []).push(...p.segmenter); });
   (els || []).forEach(e => { if(segOf[e.id]) e._seg = segOf[e.id]; });
   const fr = { offer_sent: 3, followed_up: 5, thinking: 7, negotiation: 5 }; frist.forEach(f => { if(f.aktiv !== false && f.dage != null) fr[f.stage] = f.dage; });
+  /* R1072: hent nyeste leverandørliste + status fra databasen, før «Supplier payments» bygges */
+  if(typeof vpLoadRecon === 'function') { try { await vpLoadRecon(); } catch(e) {} }
   const vendors = (typeof VENDOR_PAYMENTS !== 'undefined' ? VENDOR_PAYMENTS : []).map(p => Object.assign({}, p, { status: typeof vpStatus === 'function' ? vpStatus(p) : 'aaben' }));
   const nav = {}; document.querySelectorAll('#nav button[data-v]').forEach(b => { nav[b.dataset.v] = b.style.display !== 'none' ? 1 : 0; });
   delete nav.testdata;
