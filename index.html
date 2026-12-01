@@ -7990,7 +7990,7 @@ body.hvviola .sogres .sogik{background:rgba(255,255,255,.08)!important}
 <script src="modules/laesbar.v1.js?v=1.80"></script>
 <script src="modules/confirmed.v1.js?v=1.86"></script>
 <script src="modules/terms.v1.js?v=1.86"></script>   <!-- R873/R874/R880: vilkår pr. prislinje, afbestillingsoverblik i kort 01, ny pris efter bekræftelse. Mangler filen, er alt som før. -->
-<script src="modules/dashboard.v1.js?v=1.87"></script>
+<script src="modules/dashboard.v1.js?v=1.99.3"></script>
 <script src="modules/enquiries.v1.js?v=1.88"></script>   <!-- R996: henvendelserne i dashboardets design. Mangler filen, eller går noget galt, står den hidtidige side som før. -->   <!-- R910–R941: det nye dashboard. Mangler filen, eller går noget galt, står det hidtidige dashboard (DNY) som før. -->
 <script src="modules/sales.v1.js?v=1.84"></script>   <!-- R868: Sales-siden i viola-designet. Mangler filen, står den klassiske Sales-side som før. -->   <!-- R857: den bekræftede rejseside lagt oven på mellemlandingen. Mangler filen, åbner bekræftede rejser den klassiske side. -->   <!-- R855: større og tydeligere tekst på viola-siden. Mangler filen, står siden som før. -->
 <script src="modules/english.v1.js?v=1.93"></script>   <!-- R1033: flyselskabernes IATA-koder → navn, og norske/danske ord → engelsk. Mangler filen, bruges index' egne lister. -->
@@ -14955,7 +14955,7 @@ const SB_URL = 'https://kottwokudnxdobittera.supabase.co';
 const SB_KEY = 'sb_publishable_MOojN3I5klYYmhgWq2NWGw_ZHV78zGO';
 const db = supabase.createClient(SB_URL, SB_KEY);
 // Panda-version — vises i konsollen og i sidefoden. Ret ved hver udgivelse.
-const APP_VERSION = 'v1.99.2';
+const APP_VERSION = 'v1.99.3';
 /* ══ NY_MELLEMLANDING — den nye mellemlanding i viola-designet (R699/R701) ══ */
 /* ══ NY_DASH — det nye dashboard i viola-designet (R729). Det gamle tegnes stadig nedenunder og henter tallene. ══ */
 /* ══ NY_HV — henvendelserne i viola (R731): samme side, nyt udseende ══ */
@@ -16423,7 +16423,23 @@ async function vpSetStatus(i,val){ const p=VENDOR_PAYMENTS[i]; if(!p)return; con
       reconciled_at: val==='afstemt'?(ex.reconciled_at||now):null };
     const {error}=await db.from('vendor_payment_recon').upsert(row); if(error){alert('Kunne ikke gemme: '+error.message);return;} }
   await vpLoadRecon(); viewVendorPay(); }
-async function vpLoadRecon(){ try{ const {data}=await db.from('vendor_payment_recon').select('*'); window.VP_RECON={}; (data||[]).forEach(r=>VP_RECON[r.pay_key]=r); }catch(e){ window.VP_RECON=window.VP_RECON||{}; } }
+async function vpLoadRecon(){ try{ const {data}=await db.from('vendor_payment_recon').select('*'); window.VP_RECON={}; (data||[]).forEach(r=>VP_RECON[r.pay_key]=r); }catch(e){ window.VP_RECON=window.VP_RECON||{}; }
+  await vpLoadListe(); }
+/* R1072 (Wendie 01.12.2026): listen læses fra databasen (v_leverandoer_forfald = nyeste Dolphin «Vendor Payments Due»
+   + status fra afstemningen og fra betalte ydelser) i stedet for den faste liste fra 13.07.2026 her i koden.
+   Den faste liste nedenfor bruges kun, hvis databasen ikke svarer. Ny rapport i T-Rex-mappen → T-Rex opdaterer
+   vk_reference.vendor_payments_due → Panda viser den uden ny version. */
+async function vpLoadListe(){ try{
+    const {data,error}=await db.from('v_leverandoer_forfald').select('*').order('nr');
+    if(error||!data||!data.length) return;
+    VENDOR_PAYMENTS.length=0;
+    data.forEach(r=>{ const p={branch:r.branch,folder:r.folder,dep:r.dep,pax:r.pax,product:r.product,due:r.due,vendorAmt:+r.vendor_amt,cur:r.cur,dkk:+r.dkk,vendor:r.vendor};
+      VENDOR_PAYMENTS.push(p);
+      if(r.status&&r.status!=='aaben'&&!VP_RECON[r.pay_key]) VP_RECON[r.pay_key]={pay_key:r.pay_key,branch:r.branch,folder:r.folder,vendor:r.vendor,pax:r.pax,product:r.product,due:r.due,vendor_amt:+r.vendor_amt,cur:r.cur,dkk:+r.dkk,status:r.status,note:r.note||r.status_kilde||'',paid_at:r.paid_at,auto:true}; });
+    const m=String(data[0].kilde||'').match(/(\d{2})\.(\d{2})\.(\d{4})/);
+    VP_META.source=data[0].kilde||VP_META.source; VP_META.report_date=m?(m[3]+'-'+m[2]+'-'+m[1]):String(data[0].hentet_at||'').slice(0,10);
+    VP_META.grand_total_dkk=data.reduce((s,r)=>s+(+r.dkk||0),0); window.VP_LISTE_FRA_DB=true;
+  }catch(e){ console.warn('vpLoadListe',e); } }
 function vpWho(){ return window.ME || (typeof session!=='undefined'&&session&&session.user?session.user.email:''); }
 async function vpMarkPaid(i){ const p=VENDOR_PAYMENTS[i]; const {error}=await db.from('vendor_payment_recon').upsert({pay_key:vpKey(p),branch:p.branch,folder:p.folder,vendor:p.vendor,pax:p.pax,product:p.product,due:p.due,vendor_amt:p.vendorAmt,cur:p.cur,dkk:p.dkk,status:'betalt_mangler_afstemning',paid_by:vpWho(),paid_at:new Date().toISOString(),reconciled_by:null,reconciled_at:null,updated_at:new Date().toISOString()}); if(error){alert('Kunne ikke gemme: '+error.message);return;} await vpLoadRecon(); viewVendorPay(); }
 async function vpUndoPaid(i){ const p=VENDOR_PAYMENTS[i]; const {error}=await db.from('vendor_payment_recon').delete().eq('pay_key',vpKey(p)); if(error){alert(error.message);return;} await vpLoadRecon(); viewVendorPay(); }
