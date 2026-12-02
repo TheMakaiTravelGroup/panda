@@ -1,4 +1,4 @@
-/* modules/layover-tilbud.v1.js — R1042 (Wendie 13.11.2026)
+/* modules/layover-tilbud.v1.js — R1042 (Wendie 13.11.2026) · R1078 (02.12.2026): kun den villa, kunden bookede
    «Fetch the prices from the offer» på mellemlandingen, gjort overskuelig:
    «den grå baggrundsfarve er forfærdelig … jeg kan ikke finde halve og hoved i hvad det er jeg bliver informeret om og skal forholde mig til
     … Det burde fremgå meget tydeligt i formspree hvilket tilbud og løsninger som kunden valgte at booke».
@@ -53,6 +53,17 @@
     var b = booking(); if(!b || !b.hotel) return;
     var bookede = hoteller.filter(function(h){ return sammeHotel(h.navn, b.hotel); });
     if(!bookede.length) return;
+    /* R1078 (Wendie 02.12.2026, Øvstedal): editoren har samme villa med flere forplejninger som valgmuligheder — de blev lagt
+       SAMMEN på én prislinje (6.981 + 9.076 EUR). Har kunden booket præcis én af dem, er det kun den, der kommer med. */
+    bookede.forEach(function(h){
+      if(!h.villas || h.villas.length < 2 || !b.vaerelsestype) return;
+      var vt = rens(b.vaerelsestype), mp = rens(b.forplejning);
+      var m = h.villas.filter(function(v){ var n = rens(v.navn); return n && (n === vt || n.indexOf(vt) > -1 || vt.indexOf(n) > -1) && (!mp || rens(v.mp) === mp); });
+      if(m.length !== 1 || m[0].tal == null) return;
+      var v = m[0], fjernet = h.villas.filter(function(z){ return z !== v; });
+      h.villas = [v]; h.bel = v.tal; h.villaFraBooking = fjernet;
+      h.hvad = String(h.hvad || '').split(' · ').map(function(del, i){ return i === 0 ? '1 ' + v.navn : i === 1 && v.mp ? v.mp : del; }).join(' · ');
+    });
     var noegle = T().id + '|' + C.TB.version + '|' + C.TB.n;
     hoteller.forEach(function(h){ h.kundeValgt = bookede.indexOf(h) > -1; h.ikkeValgt = !h.kundeValgt;
       if(!BRUGT[noegle] && !h.dublet){ C.TB.valg[h.k] = h.kundeValgt; var tk = 't' + h.k.slice(1); if(C.TB.valg[tk] != null) C.TB.valg[tk] = h.kundeValgt; } });
@@ -84,6 +95,7 @@
         var at = atol(b.hotel);
         if(at && h.sted && rens(at) !== rens(h.sted)) info.push('Location: the booking says ' + at + ', the offer says ' + h.sted + ' — the offer is used. Check it in the editor if it is wrong.');
       }
+      if(h && h.villaFraBooking && h.villaFraBooking.length) info.push('Only the villa the customer booked is added (' + h.villas[0].navn + (h.villas[0].mp ? ' · ' + h.villas[0].mp : '') + '). Not booked: ' + h.villaFraBooking.map(function(v){ return v.navn + (v.mp ? ' · ' + v.mp : ''); }).join(', ') + '.');
       if(D.salg != null && b.pris != null && Math.round(D.salg) !== Math.round(b.pris))
         gør.push('Price: the customer booked ' + nf(b.pris) + ' ' + (b.valuta || '') + ', the offer says ' + nf(D.salg) + ' ' + (D.salgVal || '') + '. The customer\'s price is the one that counts.');
       if(fv && fv.ingen) gør.push('The customer booked WITHOUT flights (' + fv.tekst + '). Untick the flight.');
