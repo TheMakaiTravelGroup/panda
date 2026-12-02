@@ -1,4 +1,4 @@
-/* modules/layover-tilbud.v1.js — R1042 (Wendie 13.11.2026) · R1078 (02.12.2026): kun den villa, kunden bookede
+/* modules/layover-tilbud.v1.js — R1042 (Wendie 13.11.2026) · R1078/R1079 (02.12.2026): kun den villa, kunden bookede — valgmuligheder lægges aldrig sammen
    «Fetch the prices from the offer» på mellemlandingen, gjort overskuelig:
    «den grå baggrundsfarve er forfærdelig … jeg kan ikke finde halve og hoved i hvad det er jeg bliver informeret om og skal forholde mig til
     … Det burde fremgå meget tydeligt i formspree hvilket tilbud og løsninger som kunden valgte at booke».
@@ -48,11 +48,27 @@
 
   /* tbData: hotellet kunden bookede vælges, de andre hoteller fravælges (kun hvis ingen har sat hak selv) */
   /* Første gang bookingen er der (pr. opslag), sættes hakkene efter den — derefter bestemmer den, der klikker. */
+  /* R1079 (Wendie 02.12.2026: «det må ikke ske»): samme villa med flere forplejninger er VALGMULIGHEDER, ikke flere værelser.
+     De lægges aldrig sammen. Uden en booking, der peger på én af dem, kommer kun den første (tilbuddets standard) med — og boksen siger det. */
+  function alternativer(h){
+    if(!h || !h.villas || h.villas.length < 2) return false;
+    var navne = {}, mp = {};
+    h.villas.forEach(function(v){ navne[rens(v.navn)] = 1; mp[rens(v.mp)] = 1; });
+    return Object.keys(navne).length < h.villas.length && Object.keys(mp).length > 1;
+  }
+  function kunFoerste(hoteller){
+    (hoteller || []).forEach(function(h){
+      if(!alternativer(h) || h.villas[0].tal == null) return;
+      var v = h.villas[0];
+      h.villaAlternativer = h.villas.slice(1); h.villas = [v]; h.bel = v.tal;
+      h.hvad = String(h.hvad || '').split(' · ').map(function(del, i){ return i === 0 ? '1 ' + v.navn : i === 1 && v.mp ? v.mp : del; }).join(' · ');
+    });
+  }
   function forvalg(hoteller, fly, TB, ctx){
     if(ctx) C = ctx;
-    var b = booking(); if(!b || !b.hotel) return;
+    var b = booking(); if(!b || !b.hotel){ kunFoerste(hoteller); return; }
     var bookede = hoteller.filter(function(h){ return sammeHotel(h.navn, b.hotel); });
-    if(!bookede.length) return;
+    if(!bookede.length){ kunFoerste(hoteller); return; }
     /* R1078 (Wendie 02.12.2026, Øvstedal): editoren har samme villa med flere forplejninger som valgmuligheder — de blev lagt
        SAMMEN på én prislinje (6.981 + 9.076 EUR). Har kunden booket præcis én af dem, er det kun den, der kommer med. */
     bookede.forEach(function(h){
@@ -64,6 +80,7 @@
       h.villas = [v]; h.bel = v.tal; h.villaFraBooking = fjernet;
       h.hvad = String(h.hvad || '').split(' · ').map(function(del, i){ return i === 0 ? '1 ' + v.navn : i === 1 && v.mp ? v.mp : del; }).join(' · ');
     });
+    kunFoerste(hoteller);   /* R1079: det, bookingen ikke afgjorde */
     var noegle = T().id + '|' + C.TB.version + '|' + C.TB.n;
     hoteller.forEach(function(h){ h.kundeValgt = bookede.indexOf(h) > -1; h.ikkeValgt = !h.kundeValgt;
       if(!BRUGT[noegle] && !h.dublet){ C.TB.valg[h.k] = h.kundeValgt; var tk = 't' + h.k.slice(1); if(C.TB.valg[tk] != null) C.TB.valg[tk] = h.kundeValgt; } });
@@ -86,6 +103,8 @@
       if(/Both become price lines — the booking is the selected one/.test(a) || /PACKAGE/.test(a)) { info.push(a); return; }
       gør.push(a);
     });
+    D.linjer.forEach(function(x){ if(x.hotel && !x.ikkeValgt && x.villaAlternativer && x.villaAlternativer.length)
+      gør.push(x.navn + ': the offer has ' + (x.villaAlternativer.length + 1) + ' meal plans for the same villa — they are options, not rooms. Only «' + x.villas[0].navn + (x.villas[0].mp ? ' · ' + x.villas[0].mp : '') + '» is added. Not added: ' + x.villaAlternativer.map(function(v){ return v.navn + (v.mp ? ' · ' + v.mp : '') + (v.tal != null ? ' (' + nf(v.tal) + ')' : ''); }).join(', ') + '. If the customer chose another, change the price line.'); });
     if(b){
       var h = D.linjer.find(function(x){ return x.hotel && x.kundeValgt; });
       if(!h) gør.push('The customer booked «' + b.hotel + '», but that hotel is not in the offer from the editor. Check that it is the right offer version.');
