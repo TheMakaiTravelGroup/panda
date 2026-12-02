@@ -7996,7 +7996,7 @@ body.hvviola .sogres .sogik{background:rgba(255,255,255,.08)!important}
 <script src="modules/english.v1.js?v=1.93"></script>   <!-- R1033: flyselskabernes IATA-koder → navn, og norske/danske ord → engelsk. Mangler filen, bruges index' egne lister. -->
 <script src="modules/layover-style.v1.js?v=1.95"></script>   <!-- R1020: mellemlandingens udseende ligger i sit eget modul. Mangler filen, bruges den indbyggede kopi (M8_DUSK). -->
 <script src="modules/layover-farewise.v1.js?v=1.96"></script>
-<script src="modules/layover-tilbud.v1.js?v=1.97"></script>   <!-- R1042: «Fetch the prices from the offer» viser hvad kunden bookede (Formspree). Mangler filen, er alt som før. -->   <!-- R1016: Farewise-status og «Fetch from Farewise» på flyprislinjen. Mangler filen, er alt som før. -->
+<script src="modules/layover-tilbud.v1.js?v=1.99.5"></script>   <!-- R1042: «Fetch the prices from the offer» viser hvad kunden bookede (Formspree). Mangler filen, er alt som før. -->   <!-- R1016: Farewise-status og «Fetch from Farewise» på flyprislinjen. Mangler filen, er alt som før. -->
 <script src="modules/layover-docs.v1.js?v=1.96"></script>   <!-- R1021: Farewise-fakturaen lægges på en bestemt flyprislinje. Mangler filen, er alt som før. -->
 <script src="modules/layover-status.v1.js?v=1.96"></script>   <!-- R1030: leverandørstatus under Options & deadlines. Mangler filen, er kortet som før. -->
 <script src="modules/okonomi.v1.js?v=1.99.2"></script>   <!-- R1045–R1061: Økonomi 2026 (overblik, budget & resultat, saldobalance, bank & bilag m.m.). Mangler filen, vises en besked på Økonomi-siden; alt andet er som før. -->
@@ -12406,7 +12406,10 @@ function tbData(){
   const pakke = String(p.pricingMode || '') === 'package';
   const hoteller = [], fly = [], transfers = [], raa = [], udenVal = [];
   (p.hotels || []).forEach((ph, i) => {
-    const th = (t.hotels || [])[i] || {}, val = tbVal(ph.currency), navn = ph.name || th.name || 'Hotel';
+    /* R1077: prislisten og hotellisten i editoren står ikke i samme rækkefølge (Øvstedal, version 1192: Sirru fik Pullmans
+       transfer og beliggenhed). Hotellet findes på linkedHotelId, ellers på navnet — og først til sidst på pladsen. */
+    const th = (t.hotels || []).find(h => ph.linkedHotelId && h.id === ph.linkedHotelId)
+      || (t.hotels || []).find(h => ph.name && tbRens(h.name) === tbRens(ph.name)) || (t.hotels || [])[i] || {}, val = tbVal(ph.currency), navn = ph.name || th.name || 'Hotel';
     const fra = th.dateStart || t.dateStart || null, til = th.dateEnd || t.dateEnd || null, naetter = tbNaetter(fra, til);
     const sup = th.supplier || ph.supplier || '';
     const villas = (ph.villas || []).map(v => { const c = tbTal(v.cost); if(c.fejl) raa.push({art:'hotel', navn, raa: tbRaa(c.fejl)});
@@ -14955,7 +14958,7 @@ const SB_URL = 'https://kottwokudnxdobittera.supabase.co';
 const SB_KEY = 'sb_publishable_MOojN3I5klYYmhgWq2NWGw_ZHV78zGO';
 const db = supabase.createClient(SB_URL, SB_KEY);
 // Panda-version — vises i konsollen og i sidefoden. Ret ved hver udgivelse.
-const APP_VERSION = 'v1.99.4';
+const APP_VERSION = 'v1.99.5';
 /* ══ NY_MELLEMLANDING — den nye mellemlanding i viola-designet (R699/R701) ══ */
 /* ══ NY_DASH — det nye dashboard i viola-designet (R729). Det gamle tegnes stadig nedenunder og henter tallene. ══ */
 /* ══ NY_HV — henvendelserne i viola (R731): samme side, nyt udseende ══ */
@@ -31554,8 +31557,14 @@ function maerk(){
   TIMER = setTimeout(gemTilBasen, 400);
 }
 async function gemTilBasen(){
-  if(!TUR || GEMMER) return;
-  if(snapshot() === SIDST) return;
+  if(!TUR) return;
+  /* R1076 (Wendie 02.12.2026: «nu skete det igen at transferen mangler»): kørte en gemning allerede, blev den nye
+     droppet — og den kørende satte bagefter SIDST til et øjebliksbillede, der også rummede det, den IKKE nåede at gemme
+     (transferen, der blev lagt på hotellet imens). Så troede siden, at alt var gemt. Nu venter den nye, til den
+     kørende er færdig, og SIDST er det, der faktisk blev gemt. */
+  if(GEMMER){ while(GEMMER) await new Promise(r => setTimeout(r, 60)); return gemTilBasen(); }
+  const snap = snapshot();
+  if(snap === SIDST) return;
   GEMMER = true;
   try {
     await gemBilleder();
@@ -31575,8 +31584,12 @@ async function gemTilBasen(){
         const r = await db.from('element_prices')
           .insert(nye.map(({id, ...x})=>x)).select('id,sort').order('sort');
         if(r.error) throw new Error(r.error.message);
+        /* R1076: det gemte er rækken, som den så ud, da den blev sendt — ændres linjen imens (transferen på hotellet),
+           må den ikke stå som gemt, så næste gemning skriver ændringen */
+        const nyeL = s.linjer.filter(l => !l.dolphin && !l._id);
         let k = 0;
         s.linjer.forEach(l=>{ if(!l._id && !l.dolphin && r.data[k]) l._id = r.data[k++].id; });   /* R1044: Dolphin-linjen får aldrig et id */
+        nyeL.forEach((l, j) => { if(l._id && nye[j]) GEMT['ep:' + l._id] = JSON.stringify(Object.assign({}, nye[j], {id: l._id})); });
         s.linjer.forEach((l, i) => { if(l._id && !GEMT['ep:' + l._id]) GEMT['ep:' + l._id] = JSON.stringify(linjeTil(l, e.id, i)); });
       }
       /* Linjer, der er slettet paa skaermen, skal ogsaa vaek i basen.
@@ -31613,7 +31626,7 @@ async function gemTilBasen(){
       if(r.error) throw new Error(r.error.message);
       TUR.stadie = stadie;
     }
-    SIDST = snapshot();
+    SIDST = snap;   /* R1076: det, der blev gemt — ikke det, der er kommet til imens */
     /* ══ AUTOGEMNINGEN MÅ IKKE TAGE ORDET ═══════════════════════════
        Fejl fundet ved slutkontrollen 09.09.2026: kaldestedet tegner
        FOERST og kvitterer bagefter — men tegningen starter maerk(), som
