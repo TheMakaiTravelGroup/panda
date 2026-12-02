@@ -7991,7 +7991,7 @@ body.hvviola .sogres .sogik{background:rgba(255,255,255,.08)!important}
 <script src="modules/confirmed.v1.js?v=1.86"></script>
 <script src="modules/terms.v1.js?v=1.86"></script>   <!-- R873/R874/R880: vilkår pr. prislinje, afbestillingsoverblik i kort 01, ny pris efter bekræftelse. Mangler filen, er alt som før. -->
 <script src="modules/dashboard.v1.js?v=1.99.3"></script>
-<script src="modules/enquiries.v1.js?v=1.88"></script>   <!-- R996: henvendelserne i dashboardets design. Mangler filen, eller går noget galt, står den hidtidige side som før. -->   <!-- R910–R941: det nye dashboard. Mangler filen, eller går noget galt, står det hidtidige dashboard (DNY) som før. -->
+<script src="modules/enquiries.v1.js?v=1.99.4"></script>   <!-- R996: henvendelserne i dashboardets design. Mangler filen, eller går noget galt, står den hidtidige side som før. -->   <!-- R910–R941: det nye dashboard. Mangler filen, eller går noget galt, står det hidtidige dashboard (DNY) som før. -->
 <script src="modules/sales.v1.js?v=1.84"></script>   <!-- R868: Sales-siden i viola-designet. Mangler filen, står den klassiske Sales-side som før. -->   <!-- R857: den bekræftede rejseside lagt oven på mellemlandingen. Mangler filen, åbner bekræftede rejser den klassiske side. -->   <!-- R855: større og tydeligere tekst på viola-siden. Mangler filen, står siden som før. -->
 <script src="modules/english.v1.js?v=1.93"></script>   <!-- R1033: flyselskabernes IATA-koder → navn, og norske/danske ord → engelsk. Mangler filen, bruges index' egne lister. -->
 <script src="modules/layover-style.v1.js?v=1.95"></script>   <!-- R1020: mellemlandingens udseende ligger i sit eget modul. Mangler filen, bruges den indbyggede kopi (M8_DUSK). -->
@@ -14955,7 +14955,7 @@ const SB_URL = 'https://kottwokudnxdobittera.supabase.co';
 const SB_KEY = 'sb_publishable_MOojN3I5klYYmhgWq2NWGw_ZHV78zGO';
 const db = supabase.createClient(SB_URL, SB_KEY);
 // Panda-version — vises i konsollen og i sidefoden. Ret ved hver udgivelse.
-const APP_VERSION = 'v1.99.3';
+const APP_VERSION = 'v1.99.4';
 /* ══ NY_MELLEMLANDING — den nye mellemlanding i viola-designet (R699/R701) ══ */
 /* ══ NY_DASH — det nye dashboard i viola-designet (R729). Det gamle tegnes stadig nedenunder og henter tallene. ══ */
 /* ══ NY_HV — henvendelserne i viola (R731): samme side, nyt udseende ══ */
@@ -15184,7 +15184,7 @@ const FLOW = ['bekraeftet','bb_sendt','klar_til_afrejse','god_tur','faerdig'];
 // Henvendelses-pipeline — trin kortlagt fra Pipedrive "Leads - Pipeline" (16. jul 2026)
 const LEAD_STAGES = ['new_lead','send_email','call','email_sent','make_offer','to_be_sent','offer_sent','followed_up','thinking','negotiation','confirmed'].map(k=>[k, t('ls.'+k)]);
 const LEAD_STAGE_LABEL = Object.fromEntries(LEAD_STAGES);
-const LEAD_FIELDS = 'id,pipedrive_deal_id,title,stage,status,branch,owner,contact_name,contact_first_name,contact_last_name,contact_email,contact_phone,est_value,currency,destination,adults,kids,child_ages,departure_airport,departure_date,return_date,earliest_departure,latest_return,nights,villas,max_budget,contact_pref,travel_wishes,wishes,highlights,source,heard_about_us,contacted,offers_count,next_action_date,lost_reason,converted_trip_id,notes,created_at,updated_at,source_channel,offer_url,villa_types,meal_plans,occasions,vurdering,vurdering_by,vurdering_at,utm_source,utm_campaign,pd_origin,pd_channel,pd_channel_id,visitor_device,client_type';
+const LEAD_FIELDS = 'id,pipedrive_deal_id,title,stage,status,branch,owner,contact_name,contact_first_name,contact_last_name,contact_email,contact_phone,est_value,currency,destination,adults,kids,child_ages,departure_airport,departure_date,return_date,earliest_departure,latest_return,nights,villas,max_budget,contact_pref,travel_wishes,wishes,highlights,source,heard_about_us,contacted,offers_count,next_action_date,lost_reason,converted_trip_id,notes,created_at,updated_at,source_channel,offer_url,villa_types,meal_plans,occasions,vurdering,vurdering_by,vurdering_at,utm_source,utm_campaign,pd_origin,pd_channel,pd_channel_id,visitor_device,client_type,form_version,hotels,trip_types,cabin_classes,lodging_prefs,stay_arrangements,travel_flex,flex_months,date_flex_days,nights_wish,contact_prefs,call_time,newsletter_opt_in,hold_flights,passengers';
 const EL_TYPES = new Proxy({}, { get:(o,k)=> t('el.'+String(k), String(k)) });
 const SALES_TASKS = ['tjek_rejse','pre_departure','god_tur','hjemkomst','retrieval'];
 const FIN_TASKS = ['restbetaling','leverandoerbetaling','kreditvarsel','dok_sync'];
