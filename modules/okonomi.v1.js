@@ -30,7 +30,7 @@
    samme måneder; den løbende måned vises som forventet. Resten af året skønnes som seneste hele måned (Wendie 06.12.2026). */
 window.PandaOkonomi = (function(){
 'use strict';
-const VERSION = 'okonomi v1.4';
+const VERSION = 'okonomi v1.5';
 const AAR = 2026;
 let VAERT = null, ROD = null, INDRE = null, OBS = null, LAESER = false, APP = null, GEMT_S = null, D = null;
 
@@ -328,7 +328,7 @@ async function rejserLive(){
 }
 async function hent(){
   const en = (q) => q.then(x => { if(x.error) throw new Error(x.error.message); return x.data || []; });
-  const [b, rl, bu, a, g, ref, tr, nbl, er, vbp] = await Promise.all([
+  const [b, rl, bu, a, g, ref, tr, nbl, er, vbp, kg] = await Promise.all([
     alle('vk_bank_aar', 'linje_nr'),
     rejserLive(),
     en(db.from('vk_budget').select('*').eq('aar', AAR)),
@@ -338,9 +338,12 @@ async function hent(){
     db.from('trips').select('id,customers(last_name,first_name)').gte('departure_date', AAR + '-01-01').lte('departure_date', AAR + '-12-31').then(x => x.data || [], () => []),
     nbLive(),
     db.from('vk_bank_fordeling').select('linje_nr,beloeb_dkk').eq('aar', AAR).ilike('metode', 'Erstatning%').then(x => x.error ? [] : (x.data || []), () => []),
-    db.from('vk_bank_person').select('linje_nr,person,andel,beloeb_dkk,gruppe,art,tur').eq('aar', AAR).order('linje_nr').then(x => x.error ? [] : (x.data || []), () => [])
+    db.from('vk_bank_person').select('linje_nr,person,andel,beloeb_dkk,gruppe,art,tur').eq('aar', AAR).order('linje_nr').then(x => x.error ? [] : (x.data || []), () => []),
+    /* R1092: kortgebyr på kundebetalinger (Stripe m.fl.) — er ikke en banklinje, fordi udbyderen trækker det før udbetaling */
+    db.from('payments').select('ref_no,settled_at,payment_date,merchant_fee_dkk,psp').eq('direction', 'ind').gt('merchant_fee_dkk', 0).then(x => x.error ? [] : (x.data || []), () => [])
   ]);
   D = byg(b, rl.data, bu, a, g, ref, tr, nbl, er, rl.live, vbp);
+  D.kortgebyr = (kg || []).map(x => ({ d: x.settled_at || x.payment_date, ref: x.ref_no, b: +x.merchant_fee_dkk || 0, psp: x.psp || '' })).filter(x => x.d && String(x.d).slice(0, 4) === String(AAR));
 }
 
 /* ═══ GEM ═══ */
@@ -459,6 +462,7 @@ function model(Y){
       rk(k)[af ? 'F' : 'B'][i] += +r.omsaetning_dkk; dir[af ? 'F' : 'B'][i] += +r.omkostning_dkk; antal[af ? 'afrejst' : 'booket']++;
       if(af) skoenIDir += (+r.udestaaende_dkk) + (+r.ikke_fundet_dkk); });
     D.bank.forEach(function(l){ var k = kontoAf(l); if(!k) return; rk(k).F[+l.d.slice(5,7) - 1] -= l.dkk + (l.mv || 0); /* R1091: uden fradragsberettiget moms */ if(/\?/.test(l.gl || '')) usik[k] = true; });
+    (D.kortgebyr || []).forEach(function(x){ if(x.d <= sidste) rk('3628').F[+x.d.slice(5,7) - 1] += x.b; }); /* R1092: kortgebyr på kundebetalinger, konto 3628 som i e-conomic */
     Object.keys(D.budget.konti).forEach(function(k){ rk(k).Bu = D.budget.konti[k].slice(); });
     /* R1089 (Wendie 06.12.2026): resten af året skønnes som seneste hele måned — i den løbende måned kun det, der mangler —
        plus bankens kvartalsgebyrer i december (KVG, som i december 2025). Før: «resten af budgettet». */
@@ -817,7 +821,8 @@ function sekAf(k){ return SEK.filter(function(x){ return +k >= x.fra && +k <= x.
 function vLin(k, mi){ var M = model(2026);
   if(k === '1010' || k === '1020'){ var g = k === '1020' ? ['MN','NO'] : ['MD','HQ'];
     return D.rejser.filter(function(r){ return g.indexOf(r.br) >= 0 && r.afrejse <= M.sidste && +r.afrejse.slice(5,7) - 1 === mi; }).map(function(r){ return { d: r.afrejse, t: (r.navn || '') + ' · ' + r.ref_no, b: +r.omsaetning_dkk, kilde: 'afrejse' }; }); }
-  return D.bank.filter(function(l){ return kontoAf(l) === k && +l.d.slice(5,7) - 1 === mi; }).map(function(l){ return { d: l.d, t: l.t + (l.mv ? ' (moms ' + nf(l.mv) + ' trukket fra)' : ''), b: -l.dkk - (l.mv || 0), kilde: l.k }; }); }
+  var kgl = k === '3628' ? (D.kortgebyr || []).filter(function(x){ return +x.d.slice(5,7) - 1 === mi; }).map(function(x){ return { d: x.d, t: 'Kortgebyr på kundebetaling · ' + x.ref + (x.psp ? ' · ' + x.psp : ''), b: x.b, kilde: 'kundebetaling' }; }) : [];
+  return kgl.concat(D.bank.filter(function(l){ return kontoAf(l) === k && +l.d.slice(5,7) - 1 === mi; }).map(function(l){ return { d: l.d, t: l.t + (l.mv ? ' (moms ' + nf(l.mv) + ' trukket fra)' : ''), b: -l.dkk - (l.mv || 0), kilde: l.k }; })); }
 function eLin(k, mi){ var q = sekAf(k), f = q && q.indt ? -1 : 1; return D.epost.filter(function(e){ return e.k === k && +e.d.slice(5,7) - 1 === mi; }).map(function(e){ return { d: e.d, t: e.t, b: e.b * f, kilde: 'bilag ' + e.bi }; }); }
 function parr(a, e){ /* samme beløb i samme måned = samme postering */
   var brugt = {}; a.forEach(function(x){ x.m = false; for(var i = 0; i < e.length; i++) if(!brugt[i] && Math.abs(e[i].b - x.b) < 0.011){ brugt[i] = 1; x.m = true; break; } });
@@ -991,16 +996,17 @@ function sMoms(){
         return tr([tl('<button class="btn l" data-mkv="' + i + '">' + KV[i] + '</button>'), td(q[i].I25), td(q[i].REP), td(koeb(i), 'b'), '<td>' + (mt == null ? '<span class="dim">' + (i < 2 ? 'se 1. halvår' : 'ikke bogført') + '</span>' : nf(mt)) + '</td>', fs(mt == null ? null : koeb(i), mt), td(q[i].IYb), td(q[i].IYb * 0.25), '<td>' + q[i].n + '</td>']); }).join('')
     + tr([tl('<b>1. halvår</b>'), td(q[0].I25 + q[1].I25), td(q[0].REP + q[1].REP), td(vH1, 'b'), '<td>' + (E ? nf(E.koeb.h1) : '') + '</td>', fs(E ? vH1 : null, E ? E.koeb.h1 : null), td(q[0].IYb + q[1].IYb), td((q[0].IYb + q[1].IYb) * 0.25), '<td>' + (q[0].n + q[1].n) + '</td>'])
     + tr([tl('<b>Jan–sep</b>'), td(q[0].I25 + q[1].I25 + q[2].I25), td(q[0].REP + q[1].REP + q[2].REP), td(v9, 'b'), '<td>' + (E ? nf(e9) : '') + '</td>', fs(E ? v9 : null, e9), td(iy9 * 4), td(iy9), '<td>' + (q[0].n + q[1].n + q[2].n) + '</td>'])
-    + '</table></div><p class="note">Erhvervelsesmoms (ydelser købt i udlandet, fx Google og Meta) beregnes og trækkes fra med samme beløb, så den ikke koster noget. Martinsen har ' + (E ? nf(E.erhverv) : '—') + ' kr. jan–sep (konto 6906/6907); vores beregning giver ' + nf(iy9) + ' kr. Betalt moms i året hos Martinsen (konto 6917): ' + (E ? nf(E.betalt) : '—') + ' kr. Momsen er indtil videre sat efter kontoen (første gennemløb) og rettes til bilagets beløb, når bilaget er læst.</p></div>';
+    + '</table></div><p class="note">Erhvervelsesmoms (ydelser købt i udlandet, fx Google og Meta) beregnes og trækkes fra med samme beløb, så den ikke koster noget. Martinsen har ' + (E ? nf(E.erhverv) : '—') + ' kr. jan–sep (konto 6906/6907); vores beregning giver ' + nf(iy9) + ' kr. Betalt moms i året hos Martinsen (konto 6917): ' + (E ? nf(E.betalt) : '—') + ' kr. Januar–september er afstemt bilag for bilag mod Martinsens konto 6903; 4. kvartal er sat efter kontoen og rettes, når bilagene er læst.</p></div>';
   /* bogføring pr. konto: brutto, moms, uden moms — mod e-conomic jan–sep */
   var K = {}; L.forEach(function(l){ var k = kontoAf(l), x = K[k] || (K[k] = { br: 0, mv: 0, br9: 0, mv9: 0, n: 0, ub: 0, kode: {} }); x.br += -l.dkk; x.mv += l.mv; x.n++; if(l.d <= '2026-09-30'){ x.br9 += -l.dkk; x.mv9 += l.mv; } if(l.mk) x.kode[l.mk] = 1; if(!l.bl && l.dkk < 0) x.ub++; });
+  (D.kortgebyr || []).forEach(function(g){ var x = K['3628'] || (K['3628'] = { br: 0, mv: 0, br9: 0, mv9: 0, n: 0, ub: 0, kode: {} }); x.br += g.b; x.n++; if(g.d <= '2026-09-30') x.br9 += g.b; });
   var ks = Object.keys(K).sort(), T = { br: 0, mv: 0, br9: 0, mv9: 0, e: 0, n: 0, ub: 0 };
   var ktTab = '<div class="card pad0"><div class="ch"><span class="t">Bogføring pr. konto</span><span class="s">Løn og drift fra banken efter e-conomics kontoplan · klik en konto for linjerne</span></div><div class="sc"><table>'
     + tr([th('Konto', 1), th('Momskode', 1), th('Inkl. moms · året'), th('Moms · året'), th('Uden moms · året'), th('Uden moms · jan–sep'), th('e-conomic · jan–sep'), th('Forskel'), th('Linjer'), th('Uden bilag')])
     + ks.map(function(k){ var x = K[k], e = econ(k) || 0, n9 = x.br9 - x.mv9; T.br += x.br; T.mv += x.mv; T.br9 += x.br9; T.mv9 += x.mv9; T.e += e; T.n += x.n; T.ub += x.ub;
         return tr([tl('<button class="btn l" data-bkonto="' + k + '"><span class="mono">' + k + '</span> ' + esc(knavn(k)) + '</button>'), tl(Object.keys(x.kode).join(', ') || '<span class="dim">ingen moms</span>'), td(x.br), td(x.mv), td(x.br - x.mv, 'b'), td(n9), td(e), fs(n9, e), '<td>' + x.n + '</td>', '<td>' + (x.ub ? '<span class="pill a">' + x.ub + '</span>' : '') + '</td>']); }).join('')
     + tr([tl('<b>I alt</b>'), '<td></td>', td(T.br, 'b'), td(T.mv, 'b'), td(T.br - T.mv, 'b'), td(T.br9 - T.mv9, 'b'), td(T.e, 'b'), fs(T.br9 - T.mv9, T.e), '<td>' + T.n + '</td>', '<td>' + (T.ub || '') + '</td>'])
-    + '</table></div><p class="note">Udlæg til medarbejdere står som udgift på udgiftskontoen, som hos Martinsen, og samtidig på personen under Interne balancer. Kontoplaceringen følger Martinsen (Dolphin Dynamics og Klaviyo på 3605, Stormtex og IGO på 2800, kortgebyr på 3628).</p></div>';
+    + '</table></div><p class="note">Udlæg til medarbejdere står som udgift på udgiftskontoen, som hos Martinsen, og samtidig på personen under Interne balancer. Kontoplaceringen følger Martinsen (Dolphin Dynamics og Klaviyo på 3605, Stormtex og IGO på 2800, kortgebyr på 3628). Konto 3628 indeholder også kortgebyr, som udbyderen har trukket på kundebetalinger (' + nf(sum(D.kortgebyr || [], function(g){ return g.b; })) + ' kr. i år) — det er ikke en banklinje.</p></div>';
   /* linjerne i det valgte kvartal */
   var kv = S.mkv == null ? String(Math.min(3, kvAf(model(2026).sidste))) : S.mkv, kode = S.mkode || 'moms', lim = S.mlim || 60;
   var ll = L.filter(function(l){ return (kv === 'alle' || kvAf(l.d) === +kv) && (kode === 'alle' || (kode === 'moms' ? !!l.mk : kode === 'ingen' ? !l.mk : kode === 'ubilag' ? (!l.bl && l.dkk < 0) : l.mk === kode)); }).sort(function(a, b){ return a.d.localeCompare(b.d) || a.i - b.i; });
