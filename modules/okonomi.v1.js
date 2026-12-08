@@ -30,7 +30,7 @@
    samme måneder; den løbende måned vises som forventet. Resten af året skønnes som seneste hele måned (Wendie 06.12.2026). */
 window.PandaOkonomi = (function(){
 'use strict';
-const VERSION = 'okonomi v1.5';
+const VERSION = 'okonomi v1.6';
 const AAR = 2026;
 let VAERT = null, ROD = null, INDRE = null, OBS = null, LAESER = false, APP = null, GEMT_S = null, D = null;
 
@@ -328,7 +328,7 @@ async function rejserLive(){
 }
 async function hent(){
   const en = (q) => q.then(x => { if(x.error) throw new Error(x.error.message); return x.data || []; });
-  const [b, rl, bu, a, g, ref, tr, nbl, er, vbp, kg] = await Promise.all([
+  const [b, rl, bu, a, g, ref, tr, nbl, er, vbp, kg, fb] = await Promise.all([
     alle('vk_bank_aar', 'linje_nr'),
     rejserLive(),
     en(db.from('vk_budget').select('*').eq('aar', AAR)),
@@ -340,9 +340,13 @@ async function hent(){
     db.from('vk_bank_fordeling').select('linje_nr,beloeb_dkk').eq('aar', AAR).ilike('metode', 'Erstatning%').then(x => x.error ? [] : (x.data || []), () => []),
     db.from('vk_bank_person').select('linje_nr,person,andel,beloeb_dkk,gruppe,art,tur').eq('aar', AAR).order('linje_nr').then(x => x.error ? [] : (x.data || []), () => []),
     /* R1092: kortgebyr på kundebetalinger (Stripe m.fl.) — er ikke en banklinje, fordi udbyderen trækker det før udbetaling */
-    db.from('payments').select('ref_no,settled_at,payment_date,merchant_fee_dkk,psp').eq('direction', 'ind').gt('merchant_fee_dkk', 0).then(x => x.error ? [] : (x.data || []), () => [])
+    db.from('payments').select('ref_no,settled_at,payment_date,merchant_fee_dkk,psp').eq('direction', 'ind').gt('merchant_fee_dkk', 0).then(x => x.error ? [] : (x.data || []), () => []),
+    /* R1092: bevægelser til balancen — kundebetalinger, leverandørbetalinger og salgspris pr. rejse med afrejsedato */
+    (async () => { try { let ud = [], fra = 0; for(;;){ const r = await db.from('v_balance_forudbetalt').select('art,dato,ref_no,afrejse,beloeb_dkk').order('dato').order('ref_no').range(fra, fra + 999); if(r.error) return []; ud = ud.concat(r.data || []); if(!r.data || r.data.length < 1000) break; fra += 1000; } return ud; } catch(_){ return []; } })()
   ]);
   D = byg(b, rl.data, bu, a, g, ref, tr, nbl, er, rl.live, vbp);
+  D.forud = (fb || []).map(x => ({ a: x.art, d: x.dato, r: x.ref_no, af: x.afrejse, b: +x.beloeb_dkk || 0 }));
+  D.ebal = (ref || []).filter(x => x.noegle === 'econ_balance').map(x => x.payload)[0] || null;
   D.kortgebyr = (kg || []).map(x => ({ d: x.settled_at || x.payment_date, ref: x.ref_no, b: +x.merchant_fee_dkk || 0, psp: x.psp || '' })).filter(x => x.d && String(x.d).slice(0, 4) === String(AAR));
 }
 
@@ -874,6 +878,39 @@ function saldoOpsum(M){
     + '</div></div>'
     + '<p class="note">e-conomics posteringer ligger kun i Databanken til og med 31. marts. For april–september kendes kun totalen pr. konto fra saldobalancen, så de måneder kan ikke spores linje for linje endnu. Et nyt udtræk af «Posteringer» for hele året fra e-conomic løser det. Vores drift står uden den moms, vi kan trække fra (R1091, se siden Moms) — e-conomic har ' + nf(D.saldo.filter(function(x){ return x.nr === '6903'; })[0].per) + ' kr. i købsmoms jan–sep.</p></div>';
 }
+/* ═══ BALANCE — R1092 (Wendie 08.12.2026): Pandas balanceposter holdt op mod e-conomic. Første udgave: tallene først, design senere. ═══ */
+function balPr(d){
+  var salg = {}, bet = {}, R = { solgtIkkeAfrejst: 0, modtagetForud: 0, levForud: 0, debitor: 0, nK: 0, nL: 0 }, sk = {}, sl = {};
+  (D.forud || []).forEach(function(x){ if(!x.d || x.d > d) return;
+    if(x.a === 'salg'){ salg[x.r] = (salg[x.r] || 0) + x.b; if(x.af > d) R.solgtIkkeAfrejst += x.b; }
+    else if(x.a === 'kunde'){ if(x.af >= AAR + '-01-01') bet[x.r] = (bet[x.r] || 0) + x.b; if(x.af > d){ R.modtagetForud += x.b; sk[x.r] = 1; } }
+    else if(x.a === 'leverandoer' && x.af > d){ R.levForud += x.b; sl[x.r] = 1; } });
+  Object.keys(salg).forEach(function(r){ R.debitor += salg[r] - (bet[r] || 0); });
+  R.nK = Object.keys(sk).length; R.nL = Object.keys(sl).length;
+  return R;
+}
+function balKort(){
+  var E = D.ebal; if(!E || !(D.forud || []).length) return '';
+  var pr = E.pr, K = E.konti, e = function(k){ return K[k] ? +K[k].ytd : 0; }, ep = function(k){ return K[k] ? +K[k].per : 0; };
+  var A = balPr(pr), N = balPr(API.idag), bank = function(kk){ return sum(D.bank.filter(function(l){ return l.k === kk && l.d <= pr; }), function(l){ return l.dkk; }); };
+  var moms9 = sum(D.bank.filter(function(l){ return l.d <= pr && kontoAf(l); }), function(l){ return l.mv || 0; }), momsN = sum(D.bank.filter(function(l){ return kontoAf(l); }), function(l){ return l.mv || 0; });
+  var tilg9 = sum(D.bank.filter(function(l){ return l.kat === 'mellemregning' && String(l.gl || '') === '5650' && l.d <= pr; }), function(l){ return -l.dkk; }), tilgN = sum(D.bank.filter(function(l){ return l.kat === 'mellemregning' && String(l.gl || '') === '5650'; }), function(l){ return -l.dkk; });
+  var diff = function(a, b){ if(a == null || b == null) return ''; var x = a - b; return Math.abs(x) < 1 ? '<span class="pill g">stemmer</span>' : '<span class="pill ' + (Math.abs(x) < 1000 ? '' : 'a') + '">' + (x > 0 ? '+' : '−') + nf(Math.abs(x)) + '</span>'; };
+  var rk = function(navn, v, ec, nu, note){ return '<tr><td class="wrapc" style="text-align:left"><b>' + navn + '</b>' + (note ? '<br><span class="dim">' + note + '</span>' : '') + '</td><td>' + (v == null ? '' : nf(v)) + '</td><td>' + (ec == null ? '<span class="dim">—</span>' : nf(ec)) + '</td><td>' + diff(v, ec) + '</td><td>' + (nu == null ? '' : nf(nu)) + '</td></tr>'; };
+  return '<div class="card pad0"><div class="ch"><span class="t">Vores balance mod e-conomic</span><span class="s">Pr. ' + fd(pr) + ' · e-conomic inkl. kassekladde · sidste kolonne er Panda i dag</span></div><div class="sc"><table>'
+    + '<tr><th class="l">Post</th><th>Panda ' + fd(pr) + '</th><th>e-conomic ' + fd(pr) + '</th><th>Forskel</th><th>Panda i dag</th></tr>'
+    + rk('Danske Bank DKK · bevægelse i året', bank('DB-DKK'), ep('5822'), null, 'konto 5822')
+    + rk('Revolut DKK · bevægelse i året', bank('REV-DKK'), ep('5830'), null, 'konto 5830')
+    + rk('Mastercard · bevægelse i året', bank('DB-MC'), ep('6885'), null, 'konto 6885')
+    + rk('Solgt, ikke afrejst', A.solgtIkkeAfrejst, -(e('6834') + e('6837')), N.solgtIkkeAfrejst, 'salgspris for rejser med afrejse efter datoen · konto 6834 + 6837')
+    + rk('Tilgodehavende hos kunder', A.debitor, e('5610') + e('5600'), N.debitor, 'salgspris minus modtagne betalinger · konto 5610 + 5600. Martinsen afstemmer først kontoen til Dolphins debitorliste ved årsafslutningen')
+    + rk('Modtaget forud fra kunder', A.modtagetForud, -(e('6834') + e('6837')) - e('5610') - e('5600'), N.modtagetForud, A.nK + ' rejser · betalinger for rejser, der ikke er afrejst')
+    + rk('Betalt forud til leverandører', A.levForud, e('5661'), N.levForud, A.nL + ' rejser · konto 5661 · vores tal dækker kun betalinger fra 2026')
+    + rk('Andre tilgodehavender', tilg9, null, tilgN, 'konto 5650 · fx beløb trukket ved en fejl, som skal retur')
+    + rk('Købsmoms i året', moms9, e('6903'), momsN, 'konto 6903')
+    + rk('Moms til gode, netto', e('6901') + moms9 + e('6917'), e('6901') + e('6903') + e('6917'), null, 'primo ' + nf(e('6901')) + ' + købsmoms − betalt ' + nf(-e('6917')))
+    + '</table></div><p class="note">Bankkontiene i kroner skal stemme på øret. Valutakontiene er ikke med her, fordi forskellen dér er kurs (se Valutakurs). Forudbetalinger opgøres forskelligt: Martinsen bogfører hele salgsprisen og et tilgodehavende, Panda tæller de penge, der er kommet ind.</p></div>';
+}
 var BANKKONTO = { '5822':'DB-DKK','5823':'DB-NOK','5824':'DB-USD','5830':'REV-DKK','5831':'REV-NOK','5832':'REV-USD','5833':'REV-EUR','5834':'REV-GBP','6885':'DB-MC' };
 function sSaldo(){
   var M = model(2026), P = 9, v9 = function(id){ return M.sum(id,'F',0,P); };
@@ -906,7 +943,7 @@ function sSaldo(){
   return hero('Saldobalance · e-conomic pr. 30. sep 2026', 'Vores tal mod e-conomic.', calc([['Vores resultat før afskrivninger · jan–sep', nf(vRes)], ['e-conomic · jan–sep', nf(eRes)], ['Forskel', (vRes - eRes >= 0 ? '+ ' : '− ') + nf(Math.abs(vRes - eRes)), 'st']]))
   + '<div class="gk">' + gk('Likvide beholdninger', nf(likv), 'bankkonti i e-conomic 30. sep') + gk('Forudbetalt af kunder', nf(forud), 'konto 6834 + 6837') + gk('Forudbetalt til leverandører', nf(lev), 'konto 5661') + gk('Egenkapital', nf(ek), 'soliditet ' + pct(ek, akt))
     + gk('Resultat e-conomic', nf(eSkat), 'før skat, jan–sep') + gk('Resultat vores', nf(vRes + kurs9), 'inkl. kursgevinst ' + nf(kurs9)) + gk('Dækningsgrad', pct(econ('db'), econ('oms')), 'vores: ' + pct(v9('db'), v9('oms'))) + gk('Aktiver i alt', nf(akt), 'balancesum 30. sep') + '</div>'
-  + '<div class="grid">' + saldoOpsum(M) + res + '<div class="grid g2">' + bal('Aktiver', 'AKTIVER', 'AKTIVER I ALT') + bal('Passiver', 'PASSIVER', 'PASSIVER I ALT') + '</div></div>';
+  + '<div class="grid">' + balKort() + saldoOpsum(M) + res + '<div class="grid g2">' + bal('Aktiver', 'AKTIVER', 'AKTIVER I ALT') + bal('Passiver', 'PASSIVER', 'PASSIVER I ALT') + '</div></div>';
 }
 
 function sLev(){
