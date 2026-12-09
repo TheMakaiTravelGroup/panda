@@ -132,15 +132,79 @@ function kroge(){
   a.HANDL.npannuller = () => { S.np = null; a.ydTegn(); };
   a.HANDLC.npfelt = el => { if(!S.np) return; S.np[el.dataset.f] = el.value; if(el.dataset.f === 'kunde') a.ydTegn(); };
   a.HANDL.npgem = el => npGem(el);
+  a.HANDL.r1102vilje = el => { const id = el.dataset.yd, i = +el.dataset.i, paa = el.dataset.v === '1';
+    const e = a.ydListe().find(x => x.id === id); if(!e) return;
+    return a.pkSaet(() => { const l = a.ydSt(id).linjer[i]; if(!l) return false;
+      const s = solgtAf(e, l), r = Object.assign({}, l.raa || {});
+      if(paa){ r.med_vilje = true; if(!r.solgt_som && s) r.solgt_som = s; r.med_vilje_af = window.MYNAME || window.ME || ''; r.med_vilje_dato = idag(); }
+      else { delete r.med_vilje; delete r.med_vilje_af; delete r.med_vilje_dato; }
+      l.raa = r; }, paa ? 'Marked on purpose — the documents keep showing what was sold' : 'No longer marked on purpose'); };
 }
 
 /* ══ R880 · NY PRIS EFTER BEKRÆFTELSE ════════════════════════════════════ */
 const AARSAGER = ['Rate drop', 'Early bird', 'Promotion / offer', 'New contract rate', 'Other'];
 function linjensAendr(l){ return S.trip === (api().T() || {}).id ? S.pc.filter(x => x.price_id && x.price_id === l._id) : []; }
 function kostKort(l){
-  const L = linjensAendr(l); if(!L.length) return '';
+  const sb = l && l.raa && l.raa.solgt_som ? 'booked differently from what was sold' + (l.raa.med_vilje ? ' (on purpose)' : '') : '';   /* R1102 */
+  const L = linjensAendr(l); if(!L.length) return sb;
   const sp = L.reduce((s, x) => s + (Number(x.old_amount) - Number(x.new_amount) - (Number(x.passed_on) || 0)), 0);
-  return sp > 0 ? 'saved ' + nfD(sp) + ' ' + esc(l.val || '') : sp < 0 ? 'raised ' + nfD(-sp) + ' ' + esc(l.val || '') : '';
+  const t = sp > 0 ? 'saved ' + nfD(sp) + ' ' + esc(l.val || '') : sp < 0 ? 'raised ' + nfD(-sp) + ' ' + esc(l.val || '') : '';
+  return [sb, t].filter(Boolean).join(' · ');
+}
+
+/* ══ R1102 · SOLGT MOD BOOKET (Wendie 09.12.2026) ═══════════════════════════════
+   «dokumenterne skal derfor bare følge det hun har booket» — Josie Roser: Rasmus bookede med vilje
+   en anden leverandør og en anden suite (overraskelse, kunden får ikke besked).
+   · Grundlaget (tilbuddets prislinje) er det SOLGTE. Rejseplanen — og dermed reisebeviset — bygger på det.
+   · Den valgte prislinje er det BOOKEDE: leverandør, værelse, bekræftelsesnr., nettopris. Økonomi og
+     leverandørbetaling bruger den.
+   · Afviger de, står det her på begge linjer. «On purpose» gemmes i raa.med_vilje (+ raa.solgt_som),
+     så ingen senere «retter» dokumenterne. Her skrives kun, når et menneske trykker. */
+const nrm = x => String(x || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+const vTekst = V => (V || []).filter(v => v && (v.t || v.mp)).map(v => [(+v.a > 1 ? v.a + ' × ' : '') + (v.t || ''), v.mp || ''].filter(Boolean).join(' · ')).join(' + ');
+function solgtAf(e, l){
+  const a = api(), L = (a.ydSt(e.id).linjer || []);
+  if(l.raa && l.raa.solgt_som) return l.raa.solgt_som;
+  const g = L.find(x => x.slag === 'grundlag'); if(!g || g === l) return null;
+  const V = (g.villaer && g.villaer.length) ? g.villaer : ((e.raa && e.raa.villaer) || []);
+  return {price_id: g._id || null, lev: g.lev || '', amount: Number(g.pris) || 0, currency: g.val || '', villaer: V};
+}
+function afviger(s, l){
+  if(!s) return [];
+  const d = [], vs = s.villaer || [], vb = l.villaer || [];
+  if(s.lev && l.lev && nrm(s.lev) !== nrm(l.lev)) d.push('supplier');
+  if(vs.length && vb.length && vs.map(v => nrm(v.t)).join('|') !== vb.map(v => nrm(v.t)).join('|')) d.push('room');
+  if(vs.length && vb.length && vs.map(v => nrm(v.mp)).join('|') !== vb.map(v => nrm(v.mp)).join('|')) d.push('meal plan');
+  return d;
+}
+function solgtBooket(e, l, i){
+  const a = api(), id = e.id, A2 = a.pkA(id, i), L = a.ydSt(id).linjer || [], valgt = a.valgte(id).includes(i);
+  if(l.slag === 'grundlag'){
+    const b = L.find((x, j) => j !== i && a.valgte(id).includes(j) && (x.raa && x.raa.solgt_som ? x.raa.solgt_som.price_id === l._id : afviger(solgtAf(e, x), x).some(d => d !== 'supplier')));
+    if(!b) return '';
+    return '<div class="anl aaben r1102"><div class="k" style="margin-bottom:4px">What was sold</div>'
+      + '<p class="note" style="margin:0">This is what the customer bought — the itinerary and the customer documents follow it. '
+      + 'Booked instead: <b>' + esc(vTekst(b.villaer) || '—') + '</b>' + (b.lev ? ' · ' + esc(b.lev) : '') + (b.ref ? ' · ' + esc(b.ref) : '')
+      + (b.raa && b.raa.med_vilje ? ' · <span style="color:#7fe0b0">on purpose, the customer is not told</span>' : '') + '.</p></div>';
+  }
+  if(!valgt) return '';
+  const s = solgtAf(e, l), D = afviger(s, l), vilje = !!(l.raa && l.raa.med_vilje);
+  if(!s || (!D.length && !(l.raa && l.raa.solgt_som))) return '';
+  /* kun leverandøren er en anden (fx booket direkte hos hotellet): kunden mærker intet — én stille linje */
+  if(D.length === 1 && D[0] === 'supplier' && !(l.raa && l.raa.solgt_som))
+    return '<p class="note r1102" style="margin:10px 0 0">Booked with ' + esc(l.lev) + ' — the offer was built on ' + esc(s.lev)
+      + (Number(s.amount) > 0 ? ' (' + nfD(s.amount) + ' ' + esc(s.currency || '') + ')' : '') + '. Room and meal plan are the same, so the customer sees no difference.</p>';
+  const raek = (t, V, lev, pris, val, ref) => '<div class="linje"><div class="midt"><div class="meta">' + t + '</div><div class="tekst"><b>' + esc(vTekst(V) || '—') + '</b>'
+    + (lev ? ' · ' + esc(lev) : '') + (Number(pris) > 0 ? ' · ' + nfD(pris) + ' ' + esc(val || '') : '') + (ref ? ' · ' + esc(ref) : '') + '</div></div></div>';
+  return '<div class="anl aaben r1102" style="border-color:rgba(232,201,138,.45)"><div class="k" style="margin-bottom:6px">Booked differently from what was sold'
+    + (D.length ? ' <small>· ' + esc(D.join(', ')) + '</small>' : '') + '</div>'
+    + raek('Sold to the customer — the itinerary and documents follow this', s.villaer, s.lev, s.amount, s.currency, '')
+    + raek('Booked', l.villaer, l.lev, l.pris, l.val, l.ref)
+    + (vilje ? '<p class="note" style="margin:6px 0 0;color:#7fe0b0">On purpose — the customer is not told.' + (l.raa.note ? ' ' + esc(l.raa.note) : '') + '</p>'
+      + '<div class="anl-fod"><button class="b mini" data-m8="r1102vilje" data-v="0" ' + A2 + '>Not on purpose after all</button></div>'
+      : '<p class="note" style="margin:6px 0 0">Is this on purpose (e.g. a surprise upgrade)? Then the customer documents keep showing what was sold.</p>'
+      + '<div class="anl-fod"><button class="b fyldt" data-m8="r1102vilje" data-v="1" ' + A2 + '>On purpose — the customer is not told</button></div>')
+    + '</div>';
 }
 function kost(e, l, i){
   const a = api(); if(!a) return '';
@@ -148,6 +212,7 @@ function kost(e, l, i){
   const id = e.id, A2 = a.pkA(id, i), F = a.pkF, k = a.pkNoegle(id, i), valgt = a.valgte(id).includes(i);
   const L = linjensAendr(l);
   let h = '';
+  try { h += solgtBooket(e, l, i); } catch(x){ console.error('R1102', x); }
   if(L.length) h += '<div class="np-hist"><div class="k" style="margin:10px 0 4px">Price changes after confirmation</div>' + L.map(x => {
       const d = Number(x.old_amount) - Number(x.new_amount);
       return '<div class="linje"><div class="midt"><div class="tekst">' + nfD(x.old_amount) + ' → <b>' + nfD(x.new_amount) + ' ' + esc(x.currency) + '</b>'
