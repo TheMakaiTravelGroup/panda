@@ -30,7 +30,7 @@
    samme måneder; den løbende måned vises som forventet. Resten af året skønnes som seneste hele måned (Wendie 06.12.2026). */
 window.PandaOkonomi = (function(){
 'use strict';
-const VERSION = 'okonomi v1.8';
+const VERSION = 'okonomi v1.9';
 const AAR = 2026;
 let VAERT = null, ROD = null, INDRE = null, OBS = null, LAESER = false, APP = null, GEMT_S = null, D = null;
 
@@ -911,6 +911,22 @@ function balKort(){
     + rk('Moms til gode, netto', e('6901') + moms9 + e('6917'), e('6901') + e('6903') + e('6917'), null, 'primo ' + nf(e('6901')) + ' + købsmoms − betalt ' + nf(-e('6917')))
     + '</table></div><p class="note">Bankkontiene i kroner skal stemme på øret. Valutakontiene er ikke med her, fordi forskellen dér er kurs (se Valutakurs). Forudbetalinger opgøres forskelligt: Martinsen bogfører hele salgsprisen og et tilgodehavende, Panda tæller de penge, der er kommet ind.</p></div>';
 }
+/* ═══ ÅRET — R1098 (Wendie 09.12.2026): side om side med Martinsen frem til deres bogføringsdato, derefter Pandas egne tal i realtid, og året samlet. ═══ */
+function aarKort(M){
+  if(!D.econ['1010']) return '';
+  var pr = (D.ebal && D.ebal.pr) || (AAR + '-09-30'), P = +pr.slice(5,7), k9 = M.kurs[P] || 0, kN = M.kursNu || 0;
+  var a = function(id){ return M.sum(id,'F',0,P); }, q = function(id){ return M.sum(id,'F',P,12); };
+  var fx = function(x){ return Math.abs(x) < 1 ? '<span class="pill g">stemmer</span>' : '<span class="pill ' + (Math.abs(x) < 1000 ? '' : 'a') + '">' + (x > 0 ? '+' : '−') + nf(Math.abs(x)) + '</span>'; };
+  var rk = function(navn, v1, e1, v2, fed){ var b = fed ? ['<b>','</b>'] : ['',''];
+    return '<tr><td class="wrapc" style="text-align:left">' + b[0] + navn + b[1] + '</td><td>' + b[0] + nf(v1) + b[1] + '</td><td>' + b[0] + nf(e1) + b[1] + '</td><td>' + fx(v1 - e1) + '</td><td>' + b[0] + nf(v2) + b[1] + '</td><td>' + b[0] + nf(v1 + v2) + b[1] + '</td></tr>'; };
+  var led = [['Omsætning','oms'],['Direkte omkostninger','dir'],['Dækningsbidrag','db',1],['Lønninger','lon'],['Salgs- og rejseomkostninger','salg'],['Lokaleomkostninger','lok'],['Administration','adm'],['Resultat før afskrivninger','res',1]];
+  return '<div class="card pad0"><div class="ch"><span class="t">Året · med Martinsen til ' + fd(pr) + ', derefter Panda i realtid</span><span class="s">Bank indlæst til og med ' + fd(M.sidste) + '</span></div><div class="sc"><table>'
+    + '<tr><th class="l">Post</th><th>Panda 1. jan – ' + fd(pr) + '</th><th>e-conomic 1. jan – ' + fd(pr) + '</th><th>Forskel</th><th>Panda efter ' + fd(pr) + '</th><th>Panda i år</th></tr>'
+    + led.map(function(l){ return rk(l[0], a(l[1]), econ(l[1]), q(l[1]), l[2]); }).join('')
+    + rk('Renter og valutakurs', k9, econ('fin'), kN - k9)
+    + rk('Resultat før skat', a('res') + k9, econ('res') + econ('fin'), q('res') + kN - k9, 1)
+    + '</table></div><p class="note">Kolonnerne til og med ' + fd(pr) + ' kan holdes op mod Martinsens bogføring. Kolonnen efter er kun Pandas tal og flytter sig, hver gang bank, betalinger og rejser opdateres: omsætning og direkte omkostninger tæller rejser, der er afrejst, og driften tæller banklinjer uden moms. Valutakurs er den beregnede kursgevinst på valutakontiene. Ekstraordinære poster hos Martinsen (konto 4620) er ikke med. Datoen flytter sig selv, når en ny saldobalance fra e-conomic læses ind.</p></div>';
+}
 /* ═══ BRO — R1092 (Wendie 09.12.2026): fra vores dækningsbidrag til Martinsens. Vi regner rejse for rejse; Martinsen bogfører køb ved betaling og flytter forudbetalt med én postering pr. kvartal (konto 5661). ═══ */
 function broKort(M){
   var E = D.ebal; if(!E || !(D.forud || []).length || !D.econ['1010'] || !E.konti['5661']) return '';
@@ -965,7 +981,7 @@ function sSaldo(){
   return hero('Saldobalance · e-conomic pr. 30. sep 2026', 'Vores tal mod e-conomic.', calc([['Vores resultat før afskrivninger · jan–sep', nf(vRes)], ['e-conomic · jan–sep', nf(eRes)], ['Forskel', (vRes - eRes >= 0 ? '+ ' : '− ') + nf(Math.abs(vRes - eRes)), 'st']]))
   + '<div class="gk">' + gk('Likvide beholdninger', nf(likv), 'bankkonti i e-conomic 30. sep') + gk('Forudbetalt af kunder', nf(forud), 'konto 6834 + 6837') + gk('Forudbetalt til leverandører', nf(lev), 'konto 5661') + gk('Egenkapital', nf(ek), 'soliditet ' + pct(ek, akt))
     + gk('Resultat e-conomic', nf(eSkat), 'før skat, jan–sep') + gk('Resultat vores', nf(vRes + kurs9), 'inkl. kursgevinst ' + nf(kurs9)) + gk('Dækningsgrad', pct(econ('db'), econ('oms')), 'vores: ' + pct(v9('db'), v9('oms'))) + gk('Aktiver i alt', nf(akt), 'balancesum 30. sep') + '</div>'
-  + '<div class="grid">' + balKort() + broKort(M) + saldoOpsum(M) + res + '<div class="grid g2">' + bal('Aktiver', 'AKTIVER', 'AKTIVER I ALT') + bal('Passiver', 'PASSIVER', 'PASSIVER I ALT') + '</div></div>';
+  + '<div class="grid">' + aarKort(M) + balKort() + broKort(M) + saldoOpsum(M) + res + '<div class="grid g2">' + bal('Aktiver', 'AKTIVER', 'AKTIVER I ALT') + bal('Passiver', 'PASSIVER', 'PASSIVER I ALT') + '</div></div>';
 }
 
 function sLev(){
