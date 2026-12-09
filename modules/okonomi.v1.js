@@ -30,7 +30,7 @@
    samme måneder; den løbende måned vises som forventet. Resten af året skønnes som seneste hele måned (Wendie 06.12.2026). */
 window.PandaOkonomi = (function(){
 'use strict';
-const VERSION = 'okonomi v1.9';
+const VERSION = 'okonomi v1.10';
 const AAR = 2026;
 let VAERT = null, ROD = null, INDRE = null, OBS = null, LAESER = false, APP = null, GEMT_S = null, D = null;
 
@@ -191,6 +191,7 @@ button.kr:hover{background:#faf9fd}
 .km .n{padding:3px 2px;border-radius:5px}
 .km .n.bk{color:#0f6a76;background:#e9f6f7}.km .n.sk{color:#8683a0;font-style:italic;background:repeating-linear-gradient(135deg,#f6f4fc 0 5px,#efecf8 5px 10px)}
 .ks{grid-template-columns:minmax(170px,1.6fr) repeat(3,minmax(90px,.7fr)) minmax(120px,1fr)}
+.kr.ks.kq{grid-template-columns:minmax(170px,1.6fr) repeat(5,minmax(84px,.7fr))}
 .fill{height:10px;border-radius:5px;background:#eeebf6;display:flex;overflow:hidden;position:relative}
 .fill i{display:block;height:100%}
 .fillw{position:relative;padding:4px 0}
@@ -253,7 +254,7 @@ button.ka[aria-expanded=true]{background:#f6f4fc;border-radius:12px;border-top-c
 @media (max-width:860px){.sekc,.band{padding:22px 18px 16px;border-radius:22px}.sekh .sv,.band .sv{font-size:26px}.sekh .st,.band .st{font-size:22px}.ka{grid-template-columns:minmax(0,1.5fr) minmax(76px,.8fr) minmax(86px,.9fr);gap:0 12px}.ka .x1,.ka .x2{display:none}.sekc .det{margin:0 -18px;padding-left:18px;padding-right:18px}}
 @media (max-width:1180px){.kb{--k:minmax(150px,1.6fr) repeat(4,minmax(70px,.62fr)) minmax(74px,.62fr) minmax(84px,.7fr)}.kb .x1{display:none}.km{font-size:11px}}
 @media (max-width:860px){:host{--rail:0px}.side{display:none}.hero{padding:30px 0 18px}.hero2{grid-template-columns:minmax(0,1fr)}.card{padding:18px 18px 20px;border-radius:20px}.card.pad0>.ch,.card.pad0>.note{padding-left:18px;padding-right:18px}th:first-child,td:first-child{padding-left:18px}
-  .kr{padding-left:18px;padding-right:18px}.kb{--k:minmax(0,1.5fr) repeat(3,minmax(62px,.7fr))}.kb .x1,.kb .x2{display:none}.ks{grid-template-columns:minmax(0,1.4fr) repeat(3,minmax(64px,.7fr))}.ks .x2{display:none}.det{padding-left:18px;padding-right:18px}.kr.bd{margin:8px 8px}}
+  .kr{padding-left:18px;padding-right:18px}.kb{--k:minmax(0,1.5fr) repeat(3,minmax(62px,.7fr))}.kb .x1,.kb .x2{display:none}.ks{grid-template-columns:minmax(0,1.4fr) repeat(3,minmax(64px,.7fr))}.ks .x2{display:none}.kr.ks.kq{grid-template-columns:minmax(0,1.4fr) repeat(3,minmax(64px,.7fr))}.det{padding-left:18px;padding-right:18px}.kr.bd{margin:8px 8px}}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 
 /* i Panda: Pandas egen sidemenu bruges — prototypens skinne er skjult, fanerne er undermenuen */
@@ -905,27 +906,55 @@ function balKort(){
     + rk('Solgt, ikke afrejst', A.solgtIkkeAfrejst, -(e('6834') + e('6837')), N.solgtIkkeAfrejst, 'salgspris for rejser med afrejse efter datoen · konto 6834 + 6837')
     + rk('Tilgodehavende hos kunder', A.debitor, e('5610') + e('5600'), N.debitor, 'salgspris minus modtagne betalinger · konto 5610 + 5600. Martinsen afstemmer først kontoen til Dolphins debitorliste ved årsafslutningen')
     + rk('Modtaget forud fra kunder', A.modtagetForud, -(e('6834') + e('6837')) - e('5610') - e('5600'), N.modtagetForud, A.nK + ' rejser · betalinger for rejser, der ikke er afrejst')
-    + rk('Betalt forud til leverandører', A.levForud, e('5661'), N.levForud, A.nL + ' rejser · konto 5661 · vores tal dækker kun betalinger fra 2026')
+    + rk('Betalt forud til leverandører', A.levForud + foerAar(pr), e('5661'), N.levForud + foerAar(API.idag), A.nL + ' rejser · konto 5661 · inkl. betalinger fra før årets start')
     + rk('Andre tilgodehavender', tilg9, null, tilgN, 'konto 5650 · fx beløb trukket ved en fejl, som skal retur')
     + rk('Købsmoms i året', moms9, e('6903'), momsN, 'konto 6903')
     + rk('Moms til gode, netto', e('6901') + moms9 + e('6917'), e('6901') + e('6903') + e('6917'), null, 'primo ' + nf(e('6901')) + ' + købsmoms − betalt ' + nf(-e('6917')))
     + '</table></div><p class="note">Bankkontiene i kroner skal stemme på øret. Valutakontiene er ikke med her, fordi forskellen dér er kurs (se Valutakurs). Forudbetalinger opgøres forskelligt: Martinsen bogfører hele salgsprisen og et tilgodehavende, Panda tæller de penge, der er kommet ind.</p></div>';
 }
 /* ═══ ÅRET — R1098 (Wendie 09.12.2026): side om side med Martinsen frem til deres bogføringsdato, derefter Pandas egne tal i realtid, og året samlet. ═══ */
+function dagEfter(d){ var x = new Date(Date.UTC(+d.slice(0,4), +d.slice(5,7) - 1, +d.slice(8,10) + 1)); return x.toISOString().slice(0,10); }
+function foerAar(d){ return sum(D.rejser.filter(function(r){ return r.afrejse > d; }), function(r){ return r.foer_aar_dkk || 0; }); }
 function aarKort(M){
   if(!D.econ['1010']) return '';
   var pr = (D.ebal && D.ebal.pr) || (AAR + '-09-30'), P = +pr.slice(5,7), k9 = M.kurs[P] || 0, kN = M.kursNu || 0;
-  var a = function(id){ return M.sum(id,'F',0,P); }, q = function(id){ return M.sum(id,'F',P,12); };
+  var a = function(id){ return M.sum(id,'F',0,P); }, q = function(id){ return M.sum(id,'F',P,12); }, fra = dagEfter(pr);
   var fx = function(x){ return Math.abs(x) < 1 ? '<span class="pill g">stemmer</span>' : '<span class="pill ' + (Math.abs(x) < 1000 ? '' : 'a') + '">' + (x > 0 ? '+' : '−') + nf(Math.abs(x)) + '</span>'; };
   var rk = function(navn, v1, e1, v2, fed){ var b = fed ? ['<b>','</b>'] : ['',''];
     return '<tr><td class="wrapc" style="text-align:left">' + b[0] + navn + b[1] + '</td><td>' + b[0] + nf(v1) + b[1] + '</td><td>' + b[0] + nf(e1) + b[1] + '</td><td>' + fx(v1 - e1) + '</td><td>' + b[0] + nf(v2) + b[1] + '</td><td>' + b[0] + nf(v1 + v2) + b[1] + '</td></tr>'; };
   var led = [['Omsætning','oms'],['Direkte omkostninger','dir'],['Dækningsbidrag','db',1],['Lønninger','lon'],['Salgs- og rejseomkostninger','salg'],['Lokaleomkostninger','lok'],['Administration','adm'],['Resultat før afskrivninger','res',1]];
   return '<div class="card pad0"><div class="ch"><span class="t">Året · med Martinsen til ' + fd(pr) + ', derefter Panda i realtid</span><span class="s">Bank indlæst til og med ' + fd(M.sidste) + '</span></div><div class="sc"><table>'
-    + '<tr><th class="l">Post</th><th>Panda 1. jan – ' + fd(pr) + '</th><th>e-conomic 1. jan – ' + fd(pr) + '</th><th>Forskel</th><th>Panda efter ' + fd(pr) + '</th><th>Panda i år</th></tr>'
+    + '<tr><th class="l">Post</th><th>Panda 1. jan – ' + fd(pr) + '</th><th>e-conomic 1. jan – ' + fd(pr) + '</th><th>Forskel</th><th>Panda ' + fd(fra) + ' – ' + fd(M.sidste) + '</th><th>Panda 1. jan – ' + fd(M.sidste) + '</th></tr>'
     + led.map(function(l){ return rk(l[0], a(l[1]), econ(l[1]), q(l[1]), l[2]); }).join('')
     + rk('Renter og valutakurs', k9, econ('fin'), kN - k9)
     + rk('Resultat før skat', a('res') + k9, econ('res') + econ('fin'), q('res') + kN - k9, 1)
-    + '</table></div><p class="note">Kolonnerne til og med ' + fd(pr) + ' kan holdes op mod Martinsens bogføring. Kolonnen efter er kun Pandas tal og flytter sig, hver gang bank, betalinger og rejser opdateres: omsætning og direkte omkostninger tæller rejser, der er afrejst, og driften tæller banklinjer uden moms. Valutakurs er den beregnede kursgevinst på valutakontiene. Ekstraordinære poster hos Martinsen (konto 4620) er ikke med. Datoen flytter sig selv, når en ny saldobalance fra e-conomic læses ind.</p></div>';
+    + '</table></div><p class="note">Kolonnerne til og med ' + fd(pr) + ' kan holdes op mod Martinsens bogføring. Kolonnen fra ' + fd(fra) + ' til i dag er kun Pandas tal og flytter sig, hver gang bank, betalinger og rejser opdateres: omsætning og direkte omkostninger tæller rejser, der er afrejst, og driften tæller banklinjer uden moms. Valutakurs er den beregnede kursgevinst på valutakontiene. Ekstraordinære poster hos Martinsen (konto 4620) er ikke med. Datoen flytter sig selv, når en ny saldobalance fra e-conomic læses ind.</p></div>';
+}
+/* ═══ BALANCEN MÅNED FOR MÅNED — R1098: Pandas balanceposter fra Martinsens bogføringsdato og frem til i dag. ═══ */
+function balUdv(M){
+  var E = D.ebal; if(!E || !(D.forud || []).length) return '';
+  var pr = E.pr, P = +pr.slice(5,7), dd = [pr], i;
+  for(i = P; i < 12; i++){ var ms = mdSlut(i); if(ms < API.idag) dd.push(ms); }
+  dd.push(API.idag);
+  var B = dd.map(function(d){ return balPr(d); });
+  var bank = function(kk, d){ return sum(D.bank.filter(function(l){ return l.k === kk && l.d <= d; }), function(l){ return l.dkk; }); };
+  var moms = function(d){ return sum(D.bank.filter(function(l){ return l.d <= d && kontoAf(l); }), function(l){ return l.mv || 0; }); };
+  var tilg = function(d){ return sum(D.bank.filter(function(l){ return l.kat === 'mellemregning' && String(l.gl || '') === '5650' && l.d <= d; }), function(l){ return -l.dkk; }); };
+  var resTil = function(d, j){ return j === dd.length - 1 ? M.sum('res','F',0,12) : M.sum('res','F',0,+d.slice(5,7)); };
+  var rk = function(navn, f, note, fed){ return '<tr><td class="wrapc" style="text-align:left">' + (fed ? '<b>' + navn + '</b>' : navn) + (note ? '<br><span class="dim">' + note + '</span>' : '') + '</td>' + dd.map(function(d, j){ var v = f(d, j); return '<td>' + (fed ? '<b>' : '') + nf(v) + (fed ? '</b>' : '') + '</td>'; }).join('') + '</tr>'; };
+  return '<div class="card pad0"><div class="ch"><span class="t">Balancen efter ' + fd(pr) + ' · måned for måned</span><span class="s">Kun Pandas tal · bank indlæst til og med ' + fd(M.sidste) + '</span></div><div class="sc"><table>'
+    + '<tr><th class="l">Post</th>' + dd.map(function(d, j){ return '<th>' + (j === dd.length - 1 ? 'I dag' : fd(d)) + '</th>'; }).join('') + '</tr>'
+    + rk('Danske Bank DKK · bevægelse i året', function(d){ return bank('DB-DKK', d); })
+    + rk('Revolut DKK · bevægelse i året', function(d){ return bank('REV-DKK', d); })
+    + rk('Mastercard · bevægelse i året', function(d){ return bank('DB-MC', d); })
+    + rk('Solgt, ikke afrejst', function(d, j){ return B[j].solgtIkkeAfrejst; }, 'salgspris for rejser med afrejse efter datoen')
+    + rk('Tilgodehavende hos kunder', function(d, j){ return B[j].debitor; }, 'salgspris minus modtagne betalinger')
+    + rk('Modtaget forud fra kunder', function(d, j){ return B[j].modtagetForud; }, 'betalinger for rejser, der ikke er afrejst')
+    + rk('Betalt forud til leverandører', function(d, j){ return B[j].levForud + foerAar(d); }, 'betalinger for rejser, der ikke er afrejst')
+    + rk('Andre tilgodehavender', tilg)
+    + rk('Købsmoms i året', moms)
+    + rk('Resultat før afskrivninger · 1. jan til datoen', resTil, 'uden valutakurs og erstatning', 1)
+    + '</table></div><p class="note">Første kolonne er datoen for Martinsens seneste bogføring og kan holdes op mod kortet «Vores balance mod e-conomic». De næste kolonner er Pandas egne tal ved hver månedsafslutning og i dag. Valutakontiene er ikke med, fordi de afhænger af kursen (se Valutakurs).</p></div>';
 }
 /* ═══ BRO — R1092 (Wendie 09.12.2026): fra vores dækningsbidrag til Martinsens. Vi regner rejse for rejse; Martinsen bogfører køb ved betaling og flytter forudbetalt med én postering pr. kvartal (konto 5661). ═══ */
 function broKort(M){
@@ -956,18 +985,19 @@ function sSaldo(){
   var likv = sum(['5822','5823','5824','5830','5831','5832','5833','5834'], function(k){ return acc(k).ytd; }), forud = -(acc('6834').ytd + acc('6837').ytd), lev = acc('5661').ytd, ek = -find('EGENKAPITAL I ALT').ytd, akt = find('AKTIVER I ALT').ytd;
   var eRes = econ('res'), vRes = v9('res'), eSkat = econ('resskat'), kurs9 = M.kurs[9] || 0;
   var diff = function(a, b, indt){ var d = a - b; return Math.abs(d) < 1 ? '<span class="pill g">stemmer</span>' : '<span class="pill ' + (Math.abs(d) < 1000 ? '' : 'a') + '">' + (d > 0 ? '+' : '−') + nf(Math.abs(d)) + '</span>'; };
-  var rk = function(navn, vores, eco, kl, bar, konto){ var mx = Math.max(Math.abs(vores || 0), Math.abs(eco || 0)) || 1, tag = konto ? 'button' : 'div';
-    return '<' + tag + ' class="kr ks ' + (kl || '') + '"' + (konto ? ' data-skonto="' + konto + '" id="sk-' + konto + '" aria-expanded="' + (S.sk === konto) + '"' : '') + '><span class="nm">' + navn + '</span><span class="n">' + (vores == null ? '<span class="dim">—</span>' : nf(vores)) + '</span><span class="n">' + (eco == null ? '<span class="dim">—</span>' : nf(eco)) + '</span><span class="n">' + (vores == null || eco == null ? '' : diff(vores, eco)) + '</span>'
-      + '<span class="x2">' + (bar === false || vores == null || eco == null ? '' : '<div style="display:grid;gap:3px"><div style="height:5px;border-radius:3px;background:#6C4FE0;width:' + (Math.abs(vores) / mx * 100).toFixed(0) + '%"></div><div style="height:5px;border-radius:3px;background:#C77D0A;width:' + (Math.abs(eco) / mx * 100).toFixed(0) + '%"></div></div>') + '</span></' + tag + '>'; };
-  var res = '<div class="card pad0"><div class="ch"><span class="t">Resultatopgørelse</span><span class="s">1. jan – 30. sep 2026 · klik en konto for måneder og posteringer</span><span class="r"><span class="lg"><span><i style="background:#6C4FE0"></i>Vores</span><span><i style="background:#C77D0A"></i>e-conomic</span></span></span></div><div class="kt">'
-    + '<div class="kr ks hd"><span>Konto</span><span class="n">Vores jan–sep</span><span class="n">e-conomic jan–sep</span><span class="n">Forskel</span><span class="x2">Sammenligning</span></div>'
+  var q4 = function(id){ return M.sum(id,'F',P,12); }, kursN = M.kursNu || 0, prS = (D.ebal && D.ebal.pr) || '2026-09-30';
+  var rk = function(navn, vores, eco, kl, bar, konto, eft){ var tag = konto ? 'button' : 'div';
+    return '<' + tag + ' class="kr ks kq ' + (kl || '') + '"' + (konto ? ' data-skonto="' + konto + '" id="sk-' + konto + '" aria-expanded="' + (S.sk === konto) + '"' : '') + '><span class="nm">' + navn + '</span><span class="n">' + (vores == null ? '<span class="dim">—</span>' : nf(vores)) + '</span><span class="n">' + (eco == null ? '<span class="dim">—</span>' : nf(eco)) + '</span><span class="n">' + (vores == null || eco == null ? '' : diff(vores, eco)) + '</span>'
+      + '<span class="n x2">' + (eft == null ? '<span class="dim">—</span>' : nf(eft)) + '</span><span class="n x2">' + (eft == null || vores == null ? '<span class="dim">—</span>' : nf(vores + eft)) + '</span></' + tag + '>'; };
+  var res = '<div class="card pad0"><div class="ch"><span class="t">Resultatopgørelse</span><span class="s">Side om side til 30. sep · derefter Panda til ' + fd(M.sidste) + ' · klik en konto for måneder og posteringer</span></div><div class="kt">'
+    + '<div class="kr ks kq hd"><span>Konto</span><span class="n">Vores jan–sep</span><span class="n">e-conomic jan–sep</span><span class="n">Forskel</span><span class="n x2">Vores ' + fd(dagEfter(prS)) + ' – ' + fd(M.sidste) + '</span><span class="n x2">Vores i år</span></div>'
     + SEK.map(function(s, si){ var konti = M.konti(s), fin = s.id === 'fin', dir = s.id === 'dir';
-        var ud = rk('<span class="nm"><i class="dot" style="background:' + s.farve + '"></i>' + s.navn + '</span>', fin ? kurs9 : v9(s.id), econ(s.id), 'sek')
+        var ud = rk('<span class="nm"><i class="dot" style="background:' + s.farve + '"></i>' + s.navn + '</span>', fin ? kurs9 : v9(s.id), econ(s.id), 'sek', undefined, undefined, fin ? kursN - kurs9 : q4(s.id))
           + konti.map(function(k){ var e = econ(k), per = /Periodisering/.test(knavn(k));
-              return rk('<span class="mono">' + k + '</span>' + esc(knavn(k)), (fin || dir || per) ? null : v9(k), e == null ? 0 : e, (!e && !((fin || dir) ? 0 : v9(k))) ? 'tom' : '', undefined, k) + (S.sk === k ? saldoDetalje(k) : ''); }).join('');
-        if(si === 1) ud += rk('Dækningsbidrag', v9('db'), econ('db'), 'bd', false);
-        if(si === 5) ud += rk('Resultat før afskrivninger', vRes, eRes, 'bd', false);
-        if(si === 6) ud += rk('Resultat før skat', vRes + kurs9, eSkat, 'bd', false);
+              return rk('<span class="mono">' + k + '</span>' + esc(knavn(k)), (fin || dir || per) ? null : v9(k), e == null ? 0 : e, (!e && !((fin || dir) ? 0 : v9(k)) && !((fin || dir || per) ? 0 : q4(k))) ? 'tom' : '', undefined, k, (fin || dir || per) ? null : q4(k)) + (S.sk === k ? saldoDetalje(k) : ''); }).join('');
+        if(si === 1) ud += rk('Dækningsbidrag', v9('db'), econ('db'), 'bd', false, undefined, q4('db'));
+        if(si === 5) ud += rk('Resultat før afskrivninger', vRes, eRes, 'bd', false, undefined, q4('res'));
+        if(si === 6) ud += rk('Resultat før skat', vRes + kurs9, eSkat, 'bd', false, undefined, q4('res') + kursN - kurs9);
         return ud; }).join('')
     + '</div><p class="note">Vores omsætning og direkte omkostninger er opgjort efter afrejsedato og kan ikke deles på e-conomics konti endnu (periodisering 1040/1041 og 1360/1361 er Martinsens måde at nå samme princip). Renter og valutakurs: vores tal er den beregnede kursgevinst på valutakontiene pr. 30. sep; e-conomic viser et kurstab. Forskellen hænger sandsynligvis sammen med primokursen på NOK-kontoen (står under Afklaring).</p></div>';
   var bal = function(titel, fra, til){ var i0 = sl.findIndex(function(x){ return x.navn === fra; }), i1 = sl.findIndex(function(x){ return x.navn === til; });
@@ -981,7 +1011,7 @@ function sSaldo(){
   return hero('Saldobalance · e-conomic pr. 30. sep 2026', 'Vores tal mod e-conomic.', calc([['Vores resultat før afskrivninger · jan–sep', nf(vRes)], ['e-conomic · jan–sep', nf(eRes)], ['Forskel', (vRes - eRes >= 0 ? '+ ' : '− ') + nf(Math.abs(vRes - eRes)), 'st']]))
   + '<div class="gk">' + gk('Likvide beholdninger', nf(likv), 'bankkonti i e-conomic 30. sep') + gk('Forudbetalt af kunder', nf(forud), 'konto 6834 + 6837') + gk('Forudbetalt til leverandører', nf(lev), 'konto 5661') + gk('Egenkapital', nf(ek), 'soliditet ' + pct(ek, akt))
     + gk('Resultat e-conomic', nf(eSkat), 'før skat, jan–sep') + gk('Resultat vores', nf(vRes + kurs9), 'inkl. kursgevinst ' + nf(kurs9)) + gk('Dækningsgrad', pct(econ('db'), econ('oms')), 'vores: ' + pct(v9('db'), v9('oms'))) + gk('Aktiver i alt', nf(akt), 'balancesum 30. sep') + '</div>'
-  + '<div class="grid">' + aarKort(M) + balKort() + broKort(M) + saldoOpsum(M) + res + '<div class="grid g2">' + bal('Aktiver', 'AKTIVER', 'AKTIVER I ALT') + bal('Passiver', 'PASSIVER', 'PASSIVER I ALT') + '</div></div>';
+  + '<div class="grid">' + aarKort(M) + balKort() + balUdv(M) + broKort(M) + saldoOpsum(M) + res + '<div class="grid g2">' + bal('Aktiver', 'AKTIVER', 'AKTIVER I ALT') + bal('Passiver', 'PASSIVER', 'PASSIVER I ALT') + '</div></div>';
 }
 
 function sLev(){
