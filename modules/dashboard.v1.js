@@ -196,7 +196,7 @@ const AT = iso => (Date.parse(iso) - TL) / 60000;
 const FN = n => FULLN[n] || n;
 /* data — sættes af loaderen (applyData) eller af skitsens øjebliksbillede (applySnapshot, kun til test) */
 let UP = [], WATCH = [], FC = { info: [], ap: [] };
-let TL, IMG, REF, OWNIMG, JOURNEYS, HOTDST, NEW, READY, TASKS, MORE, SOLD, DUE, FULLN, SH, GANT, AWAY, AWAYN, HLL, AGENTS, ML, MLL, TY, LY, DESTS, DTZ, ARRIVING, SMX, XLY, JANI, PACE, SMK, YR, REV, METERS, MON, MONMX, MP, MGS, QUARTERS, BRP, BRMX, BR, BRPD, BRMXD, BRD, LANDS, CITY, VIA, DEPS, OFFR, FRIST, FXNOK, PPD, PFD, PAYS, ENQROW, HOMEROWS, SOLDSUM, OLDTERMS, PERM, NAV, ME, XYR, MNOW;
+let TL, IMG, REF, OWNIMG, JOURNEYS, HOTDST, NEW, READY, TASKS, MORE, SOLD, DUE, FULLN, SH, GANT, AWAY, AWAYN, HLL, DALL = [], AGENTS, ML, MLL, TY, LY, DESTS, DTZ, ARRIVING, SMX, XLY, JANI, PACE, SMK, YR, REV, METERS, MON, MONMX, MP, MGS, QUARTERS, BRP, BRMX, BR, BRPD, BRMXD, BRD, LANDS, CITY, VIA, DEPS, OFFR, FRIST, FXNOK, PPD, PFD, PAYS, ENQROW, HOMEROWS, SOLDSUM, OLDTERMS, PERM, NAV, ME, XYR, MNOW;
 function applyData(D){
   if(D.TL !== undefined) TL = D.TL;
   if(D.IMG !== undefined) IMG = D.IMG;
@@ -219,6 +219,7 @@ function applyData(D){
   if(D.FC !== undefined) FC = D.FC;
   if(D.AWAYN !== undefined) AWAYN = D.AWAYN;
   if(D.HLL !== undefined) HLL = D.HLL;
+  if(D.DALL !== undefined) DALL = D.DALL;
   if(D.AGENTS !== undefined) AGENTS = D.AGENTS;
   if(D.ML !== undefined) ML = D.ML;
   if(D.MLL !== undefined) MLL = D.MLL;
@@ -501,7 +502,10 @@ class Component extends DCLogic {
       j.r.forEach(r => { F2[r.id] = { hi: cells(r.hi, r), nb: cells(r.nb, r), isl: r.isl.map(i => ({ v: vec(i[0], i[1]), r: i[2] })), lab: r.lab }; });
       DEST.forEach(D => { const F = D.rid && F2[D.rid]; if(F && !D.refs.length) D.refs = F.lab.map(l => ({ t: l[0], v: vec(l[1], l[2]), big: l[3] })); });
       if(!g.run) draw(performance.now()); }).catch(() => { geoReq = null; }); };
-    const PORTS = [['CPH', -32, 7], ['VIE', -28, -6], ['ZRH', -30, 6]].map(k => ({ k: k[0], ox: k[1], oy: k[2], v: vec(AP[k[0]][0], AP[k[0]][1]) }));
+    /* R1100: afrejselufthavne (fuld) og de faste mellemlandinger (svagere); tom tekst = kun en prik */
+    const PORTS = [['OSL', 8, -5, 1], ['CPH', 8, 9, 1], ['BGO', -30, -4, 1], ['SVG', 0, 0, 1], ['TRD', 0, 0, 1], ['BLL', 0, 0, 1], ['AAL', 0, 0, 1],
+      ['LHR', -30, 4, 0], ['ZRH', -30, 8, 0], ['VIE', 8, 4, 0], ['IST', 8, 4, 0], ['DOH', -32, 4, 0], ['DXB', 8, -2, 0], ['AUH', 0, 0, 0]].filter(k => AP[k[0]])
+      .map(k => ({ k: k[0], ox: k[1], oy: k[2], home: k[3], txt: k[1] || k[2] ? k[0] : '', v: vec(AP[k[0]][0], AP[k[0]][1]) }));
     const arc = (a, b) => { const dot = a[0] * b[0] + a[1] * b[1] + a[2] * b[2], om = Math.acos(Math.min(1, dot)), so = Math.sin(om) || 1, pts = [];
       for(let k = 0; k <= 60; k++){ const t = k / 60, f1 = Math.sin((1 - t) * om) / so, f2 = Math.sin(t * om) / so, h = 1 + .16 * Math.sin(Math.PI * t);
         pts.push([(a[0] * f1 + b[0] * f2) * h, (a[1] * f1 + b[1] * f2) * h, (a[2] * f1 + b[2] * f2) * h]); }
@@ -614,8 +618,17 @@ class Component extends DCLogic {
       });
       ctx.globalAlpha = 1;
       ctx.font = '600 ' + Math.round(11 * d) + 'px Inter, sans-serif';
-      if(e < .9) PORTS.forEach(o => { const P = scr(o.v); if(P[3] < .08) return; ctx.globalAlpha = Math.min(1, P[3] * 2.5) * (1 - e); ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(P[0], P[1], d * 2.2, 0, 7); ctx.fill();
-        ctx.fillStyle = 'rgba(233,231,255,.72)'; ctx.fillText(o.k, P[0] + d * o.ox, P[1] + d * o.oy); ctx.globalAlpha = 1; });
+      if(e < .9) PORTS.forEach(o => { const P = scr(o.v); if(P[3] < .08) return; ctx.globalAlpha = Math.min(1, P[3] * 2.5) * (1 - e) * (o.home ? 1 : .6); ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(P[0], P[1], d * (o.home ? 2.2 : 1.8), 0, 7); ctx.fill();
+        if(o.txt){ ctx.fillStyle = 'rgba(233,231,255,.72)'; ctx.fillText(o.txt, P[0] + d * o.ox, P[1] + d * o.oy); } ctx.globalAlpha = 1; });
+      /* R1100: alle vores destinationer som svag tekst (de aktive har deres egen knap); ingen tekst oven i en anden */
+      if(e < .9 && DALL && DALL.length){ const taken = []; ctx.font = '500 ' + Math.round(10.5 * d) + 'px Inter, sans-serif';
+        DEST.forEach(o => { const P = scr(o.v); if(P[3] > .05) taken.push([P[0] - d * 14, P[1] - d * 14, P[0] + d * 150, P[1] + d * 14]); });
+        PORTS.forEach(o => { if(!o.txt) return; const P = scr(o.v); if(P[3] > .08) taken.push([P[0] + d * o.ox - d * 2, P[1] + d * o.oy - d * 11, P[0] + d * o.ox + d * 28, P[1] + d * o.oy + d * 3]); });
+        DALL.forEach(o => { if(DEST.some(D => D.k === o.k)) return; const P = scr(o.v || (o.v = vec(o.la, o.lo))); if(P[3] < .12) return;
+          const a = Math.min(1, P[3] * 2.5) * (1 - e); ctx.globalAlpha = a * .55; ctx.fillStyle = '#C9C2FF'; ctx.beginPath(); ctx.arc(P[0], P[1], d * 1.6, 0, 7); ctx.fill();
+          const tw = ctx.measureText(o.k).width, b = [P[0] + d * 5, P[1] - d * 6, P[0] + d * 7 + tw, P[1] + d * 6];
+          if(!taken.some(t => b[0] < t[2] && b[2] > t[0] && b[1] < t[3] && b[3] > t[1])){ taken.push(b); ctx.globalAlpha = a * .5; ctx.fillStyle = 'rgba(233,231,255,1)'; ctx.fillText(o.k, P[0] + d * 6, P[1] + d * 3.5); }
+          ctx.globalAlpha = 1; }); ctx.font = '600 ' + Math.round(11 * d) + 'px Inter, sans-serif'; }
       // world view: the destination markers are buttons that fly you in
       if(e < .98) DEST.forEach((o, j) => { const P = scr(o.v); if(P[3] < .05) return; const fade = Math.min(1, P[3] * 2.5) * (1 - e); ctx.globalAlpha = fade;
         const ph = reduce ? .4 : ((T / 2.4 + j * .33) % 1), on = g.hov === 'd:' + o.k; pulse(P[0], P[1], o.c, ph); ctx.globalAlpha = fade;
@@ -1162,6 +1175,11 @@ function dashBuild(IN){
   /* hotelplaceringer til globussen */
   const HLL = {}, HOTDST = {};
   const ZF = { Maldives: [73.15, 7.8], Thailand: [100.9, 15.5] };
+  /* R1100: alle destinationer med hoteller i hotel-placeringerne (tilbud, rejser, bestillinger) — svag tekst på globussen. Lufthavnshoteller tæller ikke. */
+  const DALL = (() => { const G = {}; (IN.hotels || []).forEach(h => { if(!h.destination || ['Germany', 'Norway', 'Denmark', 'United Kingdom'].includes(h.destination)) return;
+      (G[h.destination] = G[h.destination] || []).push([+h.lat, +h.lon]); });
+    const med = a => { const b = a.slice().sort((x, y) => x - y), m = b.length >> 1; return b.length % 2 ? b[m] : (b[m - 1] + b[m]) / 2; };   /* median: én fjern by flytter ikke navnet */
+    return Object.keys(G).map(k => ({ k, la: +med(G[k].map(p => p[0])).toFixed(3), lo: +med(G[k].map(p => p[1])).toFixed(3), n: G[k].length })).sort((a, b) => b.n - a.n); })();
   AWAY.forEach(a => { const p = place(a.hotel); if(!p) return; const z = ZF[p.destination];
     HLL[a.hotel] = [+p.lat, +p.lon, p.omraade || '', p.destination, z && +p.lon < z[0] - z[1] * .04 ? 'L' : 'R']; });
   /* R1009: de næste 14 dages afrejser kommer også på globussen (svagere), med deres første hotel */
@@ -1422,7 +1440,7 @@ function dashBuild(IN){
       return { id: r.id, tid: w.tid, ts: w.ts, who: [w.ref, w.nm].filter(Boolean).join(' · ') || 'Unknown trip', tx: r.tekst || r.flyvning || 'Flight change', at: at(r.opdaget_at) }; });
     const ap = {}; rows.filter(r => r.niveau === 'godkend').forEach(r => { const w = who(r), k = w.tid || r.id; (ap[k] = ap[k] || { tid: w.tid, ts: w.ts, ref: w.ref, nm: w.nm, n: 0 }).n++; });
     return { info, ap: Object.values(ap) }; })();
-  return { TL: NOW, UP, WATCH, FC, REF, FULLN: NAMES, TRIPID, JOURNEYS: JOURNEYS.map(j => { const c = Object.assign({}, j); delete c._arr; return c; }), HOTDST, NEW, READY, TASKS, MORE, SOLD, DUE, SH, GANT, AWAY, AWAYN, HLL, AGENTS, ML, MLL, TY, LY,
+  return { TL: NOW, UP, WATCH, FC, REF, FULLN: NAMES, TRIPID, JOURNEYS: JOURNEYS.map(j => { const c = Object.assign({}, j); delete c._arr; return c; }), HOTDST, NEW, READY, TASKS, MORE, SOLD, DUE, SH, GANT, AWAY, AWAYN, HLL, DALL, AGENTS, ML, MLL, TY, LY,
     DESTS, CITY, DTZ, ARRIVING, SMX, XLY, JANI, XYR, PACE, SMK, YR, MNOW, REV, METERS, MON, MONMX, MP, MGS, QUARTERS, BRP, BRMX, BR, BRPD, BRMXD, BRD, LANDS, VIA, DEPS, OFFR, FRIST: IN.frist, FXNOK: IN.fxNok, PPD, PFD, PAYS, ENQROW, HOMEROWS, SOLDSUM, OLDTERMS };
 }
 /* destinationernes lufthavn og farve — samme tabel som skitsen (DST) */
