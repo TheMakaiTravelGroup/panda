@@ -1456,8 +1456,10 @@ function dashBuild(IN){
     const line = x => x ? [x.nr, x.rt, x.d, x.t].filter(Boolean).join(' · ') : '';
     const dur = m => { const a = Math.abs(m), h = Math.floor(a / 60), n = a % 60; return (m < 0 ? '−' : '+') + (h ? h + ' h' : '') + (h && n ? ' ' : '') + (n || !h ? n + ' min' : ''); };
     const GEN = ['new flight in the booking', 'the flight is no longer in the booking'];
+    /* R1099 (Wendie 09.12.2026): kun statuskoder, hvor flyet ikke længere er bekræftet (UN, UC, NO, HX …), vises — «HK,B» og lignende er samme flyvning */
+    const BAD = ['UN', 'UC', 'UU', 'US', 'NO', 'HX', 'XX', 'HL', 'HN', 'NN', 'TN', 'DL', 'WL', 'XK'], stBad = r => String((r.farewise || {}).status || '').toUpperCase().split(/[^A-Z]+/).some(c => BAD.includes(c));
     const G = {};
-    rows.filter(r => r.niveau === 'godkend').forEach(r => { const w = who(r), k = w.tid || r.id, pk = r.price_id || ('x' + r.id);
+    rows.filter(r => r.niveau === 'godkend' && (r.art !== 'status' || stBad(r))).forEach(r => { const w = who(r), k = w.tid || r.id, pk = r.price_id || ('x' + r.id);
       const T = G[k] = G[k] || { tid: w.tid, ts: w.ts, ref: w.ref, nm: w.nm, plans: {} };
       const P = T.plans[pk] = T.plans[pk] || { pid: r.price_id || null, pnr: r.pnr || '', rows: [], why: [] };
       const o = oldOf(r.panda), nw = newOf(r.farewise); let row;
@@ -1465,7 +1467,7 @@ function dashBuild(IN){
       else if(r.art === 'tilfoejet') row = { cls: 'add', tag: 'New', a: '', b: line(nw), key: nw ? nw.key : '' };
       else if(r.art === 'fjernet') row = { cls: 'rem', tag: 'Removed', a: line(o), b: '', key: o ? o.key : '' };
       else if(r.art === 'tid') row = { cls: 'chg', tag: 'New time', a: line(o), b: line(nw) + (r.minutter ? ' (' + dur(r.minutter) + ')' : ''), key: (o || nw || {}).key || '' };
-      else if(r.art === 'status') row = { cls: 'st', tag: 'Status', a: line(o || nw), b: 'not confirmed by the airline (' + ((r.farewise || {}).status || '?') + ')', key: (o || nw || {}).key || '' };
+      else if(r.art === 'status') row = { cls: 'st', tag: 'Status', a: line(o || nw), b: 'no longer confirmed by the airline (' + ((r.panda || {}).status ? r.panda.status + ' → ' : '') + ((r.farewise || {}).status || '?') + ')', key: (o || nw || {}).key || '' };
       else row = { cls: 'chg', tag: 'Change', a: '', b: r.tekst || r.flyvning || 'Flight change', key: (o || nw || {}).key || '' };
       row.arr = row.a && row.b ? '→' : ''; row.cls += (row.a ? '' : ' na') + (row.b ? '' : ' nb') + (row.arr ? '' : ' nr');
       P.rows.push(row);
