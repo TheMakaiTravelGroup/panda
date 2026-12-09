@@ -96,6 +96,8 @@ function chipTxt(b){ const F = HV_FELTER[b.f]; if(!F) return ''; let v = b.v;
   return (FN[b.f] || F.kort) + ((b.op === 'er' && F.type === 'valg') ? ' ' : ' ' + (OPN[b.op] || b.op) + ' ') + v; }
 const filt = () => hvF();
 const isStd = f => f.b.length === 1 && f.b[0].f === 'status' && f.b[0].v === 'open';
+/* what is typed but not yet saved, per enquiry: <id>:n = internal note, <id>:o = offer link — kept until it is saved */
+const KLADDE = {};
 const S = { menu: null, open: null, stage: 'offer_sent', order: [], tgOpen: null, offDel: null, noteDel: null, histAll: false };
 
 /* ═══ the side menu — the dashboard's own, pointing at Panda's real menu buttons ═══ */
@@ -692,7 +694,7 @@ function drawD(){
   '<div class="band day dband"><div class="dgrid"><div class="dcol">' +
     '<section class="pn"><div class="ph2"><h3>The customer’s wishes</h3><span class="cap">in their own words · click the text to edit</span></div><div class="wishq" contenteditable="true" data-w="1" spellcheck="false">' + esc(wishOf(r)) + '</div></section>' +
     '<section class="pn"><div class="ph2"><h3>Internal notes</h3><span class="n tal">' + notes.length + '</span><span class="cap">only the team sees these</span></div>' +
-      '<div class="ncomp"><textarea class="inp" id="dvNote" placeholder="Write an internal note…"></textarea><div class="r"><span>Shown with your name and the time</span><button class="sbtn pri" data-a="addnote">Save note</button></div></div>' +
+      '<div class="ncomp"><textarea class="inp" id="dvNote" placeholder="Write an internal note…">' + esc(KLADDE[l.id + ':n'] || '') + '</textarea><div class="r"><span>Shown with your name and the time</span><button class="sbtn pri" data-a="addnote">Save note</button></div></div>' +
       '<div class="nlist">' + (ld ? '<div class="tom2">Fetching…</div>' : notes.length ? notes.map(n => '<div class="nt">' + faceN(n.actor) + '<div style="min-width:0"><div class="nm"><b>' + esc(whoName(n.actor) || '—') + '</b><span>' + esc(fmtDT(n.occurred_at)) + '</span><button class="del" data-ndel="' + esc(n.id) + '">Delete</button></div>' +
         (S.noteDel === n.id ? '<div class="cfm">Delete this note?<span class="sp"></span><button class="sbtn" data-a="nno">Keep</button><button class="sbtn red" data-nyes="' + esc(n.id) + '">Delete</button></div>' : '') + '<div class="nb">' + noteBody(n.body) + '</div></div></div>').join('') : '<div class="tom2">No notes yet.</div>') + '</div></section>' +
     detailsHtml(l) + wfHtml(l) +
@@ -702,7 +704,7 @@ function drawD(){
         '<div class="oa">' + (u ? '<button class="sbtn" data-copy="' + esc(u) + '">Copy link</button><a class="sbtn" style="display:inline-flex;align-items:center;text-decoration:none" href="' + esc(staffUrl(u)) + '" target="_blank" rel="noopener" title="Opens as an internal view — it does not count as the customer’s view">Open</a>' : '') + '<button class="sbtn red" data-offdel="' + esc(o.id) + '" title="Remove this offer from the enquiry">Remove</button></div></div>'; }).join('')
         : '<div class="tom2">No offers on this enquiry yet.</div>') +
       found.map(u => '<div class="ofr found"><span class="on3">↗</span><div style="min-width:0"><div class="ot">Found in the enquiry’s text</div><div class="om"><a href="' + esc(u) + '" target="_blank" rel="noopener">' + esc(u.replace(/^https?:\/\//, '')) + '</a><span class="trk nr">Not registered</span></div></div><div class="oa"><button class="sbtn" data-copy="' + esc(u) + '">Copy</button></div></div>').join('') +
-      '</div><div class="addrow"><input class="inp" id="dvOff" placeholder="Paste a link to an offer from Team Maldivia…"><button class="sbtn pri" data-a="addoff">Add offer</button></div></section>' +
+      '</div><div class="addrow"><input class="inp" id="dvOff" value="' + esc(KLADDE[l.id + ':o'] || '') + '" placeholder="Paste a link to an offer from Team Maldivia…"><button class="sbtn pri" data-a="addoff">Add offer</button></div></section>' +
     '<section class="pn"><div class="ph2"><h3>History</h3><span class="cap">newest first</span></div><div class="tl">' +
       (ld ? '<div class="tom2">Fetching…</div>' : hist.length ? hist.map(a => '<div class="tli' + (a.is_touchpoint ? ' tp' : '') + (a.stage ? ' st' : '') + '"><i></i><div style="min-width:0"><div class="h">' + esc(a.type === 'system' ? sysTxt(a, !mineV()) : ACTL[a.type] || a.type) + '<em>' + (a.is_touchpoint ? 'Touchpoint' : 'Internal') + '</em></div><div class="m">' + esc(fmtDT(a.occurred_at)) + (a.actor ? ' · ' + esc(whoName(a.actor)) : '') + '</div>' + (a.type !== 'system' && a.body ? '<div class="tb">' + esc(a.body) + '</div>' : '') + '</div></div>').join('') : '<div class="tom2">No history yet.</div>') + '</div>' +
       (acts.length > 12 && !S.histAll ? '<button class="more" data-a="histall">Show all ' + acts.length + '</button>' : '') + '</section>' +
@@ -786,7 +788,7 @@ function railMove(k){ const r = raw(S.open); if(!r) return; if(homeOf(r.stage) =
 async function addNote(){ const id = S.open, i = $('dvNote'), t = i ? i.value.trim() : ''; if(!t) return i && i.focus();
   const { error } = await db.from('lead_activities').insert({ lead_id: id, type: 'internt_notat', body: t, actor: (window.MYNAME || window.ME || null), occurred_at: new Date().toISOString(), is_touchpoint: false });
   if(error) return toast('The note was not saved: ' + error.message, 1);
-  i.value = ''; await hentDetalje(id); if(S.open === id) drawD(); toast('The note is saved'); }
+  i.value = ''; delete KLADDE[id + ':n']; await hentDetalje(id); if(S.open === id) drawD(); toast('The note is saved'); }
 async function delNote(actId){ const id = S.open; const { error } = await db.from('lead_activities').delete().eq('id', actId);
   if(error) return toast('Could not delete the note: ' + error.message, 1);
   S.noteDel = null; await hentDetalje(id); if(S.open === id) drawD(); toast('The note is deleted'); }
@@ -795,7 +797,7 @@ async function addOffer(){ const id = S.open, i = $('dvOff'), u = i ? i.value.tr
   const seq = ((eks && eks[0] && eks[0].seq) || 0) + 1;
   const { error } = await db.from('lead_offers').insert({ lead_id: id, offer_url: u, seq, source: 'manuel' });
   if(error) return toast('The offer was not added: ' + error.message, 1);
-  await hentDetalje(id); if(S.open === id) drawD(); toast('Offer ' + seq + ' is added'); }
+  delete KLADDE[id + ':o']; await hentDetalje(id); if(S.open === id) drawD(); toast('Offer ' + seq + ' is added'); }
 async function delOffer(offerId){ const id = S.open; const { error } = await db.from('lead_offers').delete().eq('id', offerId);
   if(error) return toast('Could not remove the offer: ' + error.message, 1);
   S.offDel = null; await hentDetalje(id); if(S.open === id) drawD(); toast('The offer link is removed'); }
@@ -950,6 +952,7 @@ function wire(){
     if(t.dataset.a === 'addap'){ if(t.value){ const a = splitC(raw(S.open).departure_airport); if(!a.includes(t.value)) a.push(t.value); saveAps(a); } return; }
     if(t.dataset.age != null) return saveAges();
     if(t.dataset.f) return saveField(t.dataset.f, t.value, t); });
+  dv.addEventListener('input', e => { const t = e.target; if(!S.open) return; if(t.id === 'dvNote') KLADDE[S.open + ':n'] = t.value; else if(t.id === 'dvOff') KLADDE[S.open + ':o'] = t.value; });
   dv.addEventListener('keydown', e => { const t = e.target;
     if(t.classList.contains('dname') && e.key === 'Enter'){ e.preventDefault(); t.blur(); }
     if(t.id === 'dvOff' && e.key === 'Enter'){ e.preventDefault(); addOffer(); }
