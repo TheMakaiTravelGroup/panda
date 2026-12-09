@@ -30,7 +30,7 @@
    samme måneder; den løbende måned vises som forventet. Resten af året skønnes som seneste hele måned (Wendie 06.12.2026). */
 window.PandaOkonomi = (function(){
 'use strict';
-const VERSION = 'okonomi v1.7';
+const VERSION = 'okonomi v1.8';
 const AAR = 2026;
 let VAERT = null, ROD = null, INDRE = null, OBS = null, LAESER = false, APP = null, GEMT_S = null, D = null;
 
@@ -916,9 +916,9 @@ function broKort(M){
   var E = D.ebal; if(!E || !(D.forud || []).length || !D.econ['1010'] || !E.konti['5661']) return '';
   var pr = E.pr, P = +pr.slice(5,7), k5 = E.konti['5661'], eU = +k5.ytd, eP0 = +k5.ytd - +k5.per;
   var vO = M.sum('oms','F',0,P), vD = M.sum('dir','F',0,P), eO = econ('oms'), eD = econ('dir');
-  var A = balPr(pr), vP0 = sum(D.rejser, function(r){ return r.foer_aar_dkk || 0; });
+  var A = balPr(pr), vP0 = sum(D.rejser, function(r){ return r.foer_aar_dkk || 0; }), vFoer = sum(D.rejser.filter(function(r){ return r.afrejse > pr; }), function(r){ return r.foer_aar_dkk || 0; }), vU = A.levForud + vFoer;
   var efter = sum((D.forud || []).filter(function(x){ return x.a === 'leverandoer' && x.d > pr && x.af <= pr && x.af >= AAR + '-01-01'; }), function(x){ return x.b; });
-  var dD = vD - eD, bU = eU - A.levForud, bP = vP0 - eP0, rest = dD - bU - efter - bP;
+  var dD = vD - eD, bU = eU - vU, bP = vP0 - eP0, rest = dD - bU - efter - bP;
   var fx = function(x){ return Math.abs(x) < 1 ? '<span class="pill g">stemmer</span>' : '<span class="pill ' + (Math.abs(x) < 1000 ? '' : 'a') + '">' + (x > 0 ? '+' : '−') + nf(Math.abs(x)) + '</span>'; };
   var rk = function(navn, v, e, fed){ return '<tr><td class="wrapc" style="text-align:left">' + (fed ? '<b>' + navn + '</b>' : navn) + '</td><td>' + nf(v) + '</td><td>' + nf(e) + '</td><td>' + fx(v - e) + '</td></tr>'; };
   var br = function(navn, x, note){ return '<tr><td class="wrapc" style="text-align:left" colspan="3"><b>' + navn + '</b><br><span class="dim">' + note + '</span></td><td>' + (x >= 0 ? '+' : '−') + nf(Math.abs(x)) + '</td></tr>'; };
@@ -926,7 +926,7 @@ function broKort(M){
     + '<tr><th class="l">Post</th><th>Panda</th><th>e-conomic</th><th>Forskel</th></tr>'
     + rk('Omsætning (afrejste rejser)', vO, eO) + rk('Direkte omkostninger', vD, eD) + rk('Dækningsbidrag', vO - vD, eO - eD, 1)
     + '<tr><th class="l" colspan="3">Sådan opstår forskellen i direkte omkostninger</th><th>Kr.</th></tr>'
-    + br('Betalt forud til leverandører pr. ' + fd(pr), bU, 'e-conomic konto 5661: ' + nf(eU) + ' · Panda, rejse for rejse: ' + nf(A.levForud) + ' (' + A.nL + ' rejser). Det e-conomic har mere stående som forudbetalt, mangler i deres omkostninger.')
+    + br('Betalt forud til leverandører pr. ' + fd(pr), bU, 'e-conomic konto 5661: ' + nf(eU) + ' · Panda, rejse for rejse: ' + nf(vU) + ' (' + A.nL + ' rejser' + (vFoer ? ', heraf ' + nf(vFoer) + ' betalt før årets start' : '') + '). Det e-conomic har mere stående som forudbetalt, mangler i deres omkostninger.')
     + br('Regninger for afrejste rejser, betalt efter ' + fd(pr), efter, 'Panda regner dem med på rejsen. e-conomic får dem først med, når de er betalt.')
     + br('Betalt forud ved årets start', bP, 'Panda: ' + nf(vP0) + ' · e-conomic konto 5661 primo: ' + nf(eP0))
     + br('Køb i perioden og øvrigt', rest, 'Erstatninger ført som indtægt hos Martinsen, kurs på valutabetalinger, rejser afrejst før årets start og poster uden rejse.')
