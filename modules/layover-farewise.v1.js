@@ -1,4 +1,4 @@
-/* modules/layover-farewise.v1.js — R1016 (Wendie 12.11.2026) + R1041 flyændringer til godkendelse (13.11.2026) + R1050 rejser fundet på navn og dato (19.11.2026)
+/* modules/layover-farewise.v1.js — R1016 (Wendie 12.11.2026) + R1041 flyændringer til godkendelse (13.11.2026) + R1050 rejser fundet på navn og dato (19.11.2026) + R1099 samlet bekræftelse og arkiv over gamle flyplaner (09.12.2026)
    Viser på hver flyprislinje, hvad Farewise sagde ved sidste hentning (natkørslen kl. 03:17 eller knappen):
    udstedt eller ej, udstedelsesfristen, hvad der blev udfyldt automatisk, og AFVIGELSER (Farewise siger noget andet
    end prislinjen — et menneske tager stilling). Knappen «Fetch from Farewise» henter med det samme for prislinjens PNR.
@@ -7,7 +7,7 @@
    Kaldes fra layover-docs (zone) og layover-status (boks). Mangler filen, er alt som før. */
 (function(){
   'use strict';
-  var RK = null, HENTER = false, SIDST = 0, I_GANG = {}, FC = [], GODK = {}, RT = null;
+  var RK = null, HENTER = false, SIDST = 0, I_GANG = {}, FC = [], GODK = {}, RT = null, ARK = [];
 
   function api(){ return window.MLNY && MLNY._api ? MLNY._api() : null; }
   function hent(A){
@@ -18,8 +18,10 @@
       Promise.all([
         db.from('farewise_pnr').select('pnr,data_source,hentet_at,ok,fejl,issued,ticketing_deadline,match_status,price_ids,trip_ids,anvendt,afvigelser,booking'),
         tid ? db.from('flight_changes').select('id,pnr,price_id,art,flyvning,panda,farewise,minutter,niveau,grunde,tekst,status,opdaget_at,task_id')
-          .eq('trip_id', tid).or('status.eq.aaben,opdaget_at.gte.' + new Date(Date.now() - 14 * 864e5).toISOString()).order('opdaget_at', {ascending: false}) : Promise.resolve({data: []})
-      ]).then(function(rs){ HENTER = false; SIDST = Date.now(); RK = (rs[0] && rs[0].data) || []; FC = (rs[1] && rs[1].data) || [];
+          .eq('trip_id', tid).or('status.eq.aaben,opdaget_at.gte.' + new Date(Date.now() - 14 * 864e5).toISOString()).order('opdaget_at', {ascending: false}) : Promise.resolve({data: []}),
+        /* R1099: gamle flyplaner, arkiveret når en ændring blev bekræftet */
+        tid ? db.from('flyplan_arkiv').select('id,price_id,pnr,segmenter_gammel,arkiveret_af,arkiveret_at').eq('trip_id', tid).order('arkiveret_at', {ascending: false}) : Promise.resolve({data: []})
+      ]).then(function(rs){ HENTER = false; SIDST = Date.now(); RK = (rs[0] && rs[0].data) || []; FC = (rs[1] && rs[1].data) || []; ARK = (rs[2] && rs[2].data) || [];
           try { A.ydTegn(); A.KROP.frist(true); } catch(_){} }, function(){ HENTER = false; RK = RK || []; });
     } catch(e){ HENTER = false; RK = []; }
   }
@@ -57,18 +59,20 @@
     var fc = FC.filter(function(c){ return c.price_id === id; });
     var godk = fc.filter(function(c){ return c.niveau === 'godkend' && c.status === 'aaben'; });
     var info = fc.filter(function(c){ return c.niveau === 'info'; }).slice(0, 5);
+    /* R1099 (Wendie 09.12.2026): ændringerne bekræftes samlet — «opdatér» skriver Farewise' flyplan på rejsen og arkiverer den gamle */
+    var travl = GODK['plan:' + id];
     var aendHtml = (godk.length ? '<div class="fw-g"><b>Flight change' + (godk.length > 1 ? 's' : '') + ' to approve</b>' + godk.map(function(c){
-        return '<div class="fw-gk"><p>' + esc(c.tekst) + '</p>' + ((c.grunde || []).length ? '<p class="fw-why">Why: ' + esc(c.grunde.join(' · ')) + '</p>' : '')
-          + '<div class="fw-gknap"><button class="b mini fyldt" data-m8="fwgodk" data-id="' + esc(c.id) + '"' + (GODK[c.id] ? ' disabled' : '') + '>' + (GODK[c.id] ? 'Saving…' : 'Approve — use Farewise') + '</button>'
-          + '<button class="b mini" data-m8="fwafvis" data-id="' + esc(c.id) + '"' + (GODK[c.id] ? ' disabled' : '') + '>Dismiss</button></div>'
-          + '<p class="fw-p">After approving: inform the customer about the change.</p></div>'; }).join('') + '</div>' : '')
+        return '<div class="fw-gk"><p>' + esc(c.tekst) + '</p>' + ((c.grunde || []).length ? '<p class="fw-why">Why: ' + esc(c.grunde.join(' · ')) + '</p>' : '') + '</div>'; }).join('')
+        + '<div class="fw-gknap"><button class="b mini fyldt" data-m8="fwplan" data-id="' + esc(id) + '"' + (travl ? ' disabled' : '') + '>' + (travl ? 'Saving…' : 'Update the trip — use Farewise\'s flight plan') + '</button>'
+        + '<button class="b mini" data-m8="fwbehold" data-id="' + esc(id) + '"' + (travl ? ' disabled' : '') + '>Keep as is</button></div>'
+        + '<p class="fw-p">The old flight plan is archived and can be seen below. After updating: inform the customer.</p></div>' : '')
       + (info.length ? '<div class="fw-i"><b>Small changes — fixed automatically</b><ul>' + info.map(function(c){ return '<li>' + esc(c.tekst) + ' <span class="fw-d">' + esc(tid(c.opdaget_at)) + '</span></li>'; }).join('') + '</ul></div>' : '');
     return '<div class="fw-boks' + (afv.length || !r.ok || godk.length ? ' fw-obs' : '') + '"><div class="fw-hd"><span><b>Farewise</b> · ' + esc(r.pnr) + ' · checked ' + esc(tid(r.hentet_at)) + '</span>' + knap + '</div>'
       + '<div class="fw-tags">' + tags.join('') + '</div>'
       + (!r.ok ? '<p class="fw-p">' + esc(String(r.fejl || '').replace(/^FareWise \d+: \d+\|Application\|/, '')) + ' — the booking may be an NDC booking that Farewise looks up differently. Rasmus is fixing it.</p>' : '')
       + (r.match_status === 'rejse' ? '<p class="fw-p">Found on this trip by the customer\'s name and departure date. Write the PNR ' + esc(r.pnr) + ' on the flight price line, so Panda can fill in tickets and follow changes.</p>' : '')
       + (anv.length ? '<p class="fw-p">Filled in from Farewise: ' + anv.map(function(a){ return esc(a.t); }).join(' · ') + '</p>' : '')
-      + aendHtml
+      + aendHtml + arkiv(A, id)
       + (afv.length ? '<ul class="fw-afv">' + afv.map(function(a){ return '<li>' + esc(a.t) + '</li>'; }).join('') + '</ul><p class="fw-p">Farewise says something different — check it and correct the price line by hand. Nothing has been changed.</p>' : '')
       + '</div>';
   }
@@ -148,6 +152,27 @@
     } catch(e){ GODK[id] = false; A.ydTegn(); A.kvitter('fejl', 'Flight change: ' + ((e && e.message) || e)); }
   }
 
+  /* R1099: tidligere flyplaner for prislinjen */
+  function segTxt(x){ return [x.nr || x.flynr || '', (x.fra || '') + '→' + (x.til || ''), dagTxt(x.dato || ''), (x.ud || '') + (x.an ? '–' + x.an : '') + (x.plus ? ' +1' : '')].filter(Boolean).join(' '); }
+  function arkiv(A, id){
+    var L = (ARK || []).filter(function(a){ return a.price_id === id; }); if(!L.length) return '';
+    var esc = A.esc;
+    return '<details class="fw-ark"><summary>Earlier flight plans (' + L.length + ')</summary>' + L.map(function(a){
+      return '<div class="fw-arkr"><span class="fw-d">Archived ' + esc(tid(a.arkiveret_at)) + (a.arkiveret_af ? ' · ' + esc(a.arkiveret_af) : '') + (a.pnr ? ' · ' + esc(a.pnr) : '') + '</span><ul>'
+        + (a.segmenter_gammel || []).map(function(x){ return '<li>' + esc(segTxt(x)) + '</li>'; }).join('') + '</ul></div>'; }).join('') + '</details>';
+  }
+  async function plan(A, priceId, opdater){
+    var k = 'plan:' + priceId; if(GODK[k]) return; GODK[k] = true; A.ydTegn();
+    try {
+      var hvem = (window.MYNAME || window.ME || '') + '';
+      var r = opdater ? await db.rpc('flyplan_opdater', {p_price_id: priceId, p_af: hvem || null}) : await db.rpc('flyplan_behold', {p_price_id: priceId, p_af: hvem || null});
+      if(r.error) throw new Error(r.error.message);
+      GODK[k] = false; RK = null; SIDST = 0;
+      A.kvitter('gemt', opdater ? 'The flight plan is updated from Farewise and the old one is archived — remember to inform the customer. The page reloads' : 'Kept as is — nothing was changed');
+      if(opdater) setTimeout(function(){ location.reload(); }, 1400); else hent(A);
+    } catch(e){ GODK[k] = false; A.ydTegn(); A.kvitter('fejl', 'Flight plan: ' + ((e && e.message) || e)); }
+  }
+
   var STIL = '.fw-boks{margin:0 0 12px;padding:10px 14px;border-radius:12px;background:#F1EEFB;border:1px solid rgba(60,45,130,.12);color:#1C1934;font:13px/1.45 Inter,system-ui,sans-serif}'
     + '.fw-boks.fw-obs{border-color:rgba(176,120,20,.35);background:#FBF6EC}'
     + '.fw-hd{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}.fw-hd b{font-weight:600}'
@@ -158,6 +183,7 @@
     + '.fw-g{margin:8px 0 0;padding:10px 12px;border-radius:10px;background:#fff;border:1px solid rgba(176,120,20,.35)}.fw-g>b{color:#8A5A00}'
     + '.fw-gk{margin-top:8px;padding-top:8px;border-top:1px solid rgba(176,120,20,.18)}.fw-gk:first-of-type{border-top:0;padding-top:0}.fw-gk p{margin:0}.fw-why{color:#8A4B00;font-size:12px;margin-top:3px!important}'
     + '.fw-gknap{display:flex;gap:8px;margin-top:8px}.fw-i{margin:8px 0 0;font-size:12px;color:#4A4570}.fw-i ul{margin:4px 0 0;padding-left:18px}.fw-d{color:#8A85A8;font-size:11px}'
+    + '.fw-ark{margin:8px 0 0;font-size:12px;color:#4A4570}.fw-ark summary{cursor:pointer;color:#6B6690}.fw-arkr{margin-top:6px}.fw-arkr ul{margin:4px 0 0;padding-left:18px}'
     + '.venstre .fw-knap{height:28px!important;padding:0 10px!important;font-size:12px!important}';
 
   function kobl(){
@@ -165,6 +191,8 @@
     A.HANDL.fwhent = function(el){ return hentNu(A, String(el.dataset.pnr || '').toUpperCase()); };
     A.HANDL.fwgodk = function(el){ return behandl(A, el.dataset.id, true); };
     A.HANDL.fwafvis = function(el){ return behandl(A, el.dataset.id, false); };
+    A.HANDL.fwplan = function(el){ return plan(A, el.dataset.id, true); };
+    A.HANDL.fwbehold = function(el){ return plan(A, el.dataset.id, false); };
     return true;
   }
   if(!kobl()){ var n = 0, t = setInterval(function(){ if(kobl() || ++n > 120) clearInterval(t); }, 250); }
