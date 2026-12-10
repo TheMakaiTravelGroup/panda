@@ -30,7 +30,7 @@
    samme måneder; den løbende måned vises som forventet. Resten af året skønnes som seneste hele måned (Wendie 06.12.2026). */
 window.PandaOkonomi = (function(){
 'use strict';
-const VERSION = 'okonomi v1.12';
+const VERSION = 'okonomi v1.13';
 const AAR = 2026;
 let VAERT = null, ROD = null, INDRE = null, OBS = null, LAESER = false, APP = null, GEMT_S = null, D = null;
 
@@ -1255,6 +1255,30 @@ var RBASE = {
     kol:[['folder','Folder'],['kundens_efternavn','Efternavn'],['afrejsedato','Afrejse','d'],['betalingsdato','Betalt','d'],['omkostningsdato','Omkostningsdato','d'],['leverandoer','Leverandør'],['leverandoerkode','Leverandørkode'],['art','Art','a'],['vareforbrugskonto_economic','Konto i e-conomic'],['beloeb_dkk','Beløb (kr.)','n'],['valuta','Valuta'],['beloeb_valuta','Beløb i valuta','n'],['kurs','Kurs','k'],['bankkonto','Bankkonto'],['bankkonto_economic','Bankkonto i e-conomic'],['bilag','Bilag'],['economic_bilag','Bilag i e-conomic'],['banktekst','Tekst på kontoudtoget'],['note','Note']],
     vis:['folder','kundens_efternavn','afrejsedato','betalingsdato','leverandoer','beloeb_dkk','vareforbrugskonto_economic'] }
 };
+var RSK = { fo:['folder','Folder'], en:['kundens_efternavn','Efternavn'], fn:['kundens_fornavn','Fornavn'], so:['solgt_dato','Solgt','d'], af:['afrejsedato','Afrejse','d'], st:['status','Status','s'], va:['valuta','Valuta'] };
+RBASE.deb = { kol:[RSK.fo,RSK.en,RSK.fn,RSK.so,RSK.af,RSK.st,RSK.va,['pris_val','Pris i kundens valuta','n'],['betalt_val','Betalt i kundens valuta','n'],['saldo_val','Skylder i kundens valuta','n'],['pris_dkk','Pris (kr.)','n'],['betalt_dkk','Betalt (kr.)','n'],['saldo_dkk','Skylder (kr.)','n']],
+  vis:['folder','kundens_efternavn','afrejsedato','valuta','pris_val','betalt_val','saldo_val','saldo_dkk'] };
+RBASE.kred = { kol:[RSK.fo,RSK.en,RSK.fn,RSK.so,RSK.af,RSK.st,['indkoeb_dkk','Indkøb (kr.)','n'],['betalt_lev','Betalt til leverandører (kr.)','n'],['skyldig_lev','Skyldig til leverandører (kr.)','n']],
+  vis:['folder','kundens_efternavn','afrejsedato','status','indkoeb_dkk','betalt_lev','skyldig_lev'] };
+RBASE.kforud = { kol:[RSK.fo,RSK.en,RSK.fn,RSK.so,RSK.af,RSK.st,RSK.va,['pris_dkk','Pris (kr.)','n'],['betalt_val','Betalt i kundens valuta','n'],['betalt_dkk','Betalt (kr.)','n']],
+  vis:['folder','kundens_efternavn','solgt_dato','afrejsedato','pris_dkk','betalt_dkk'] };
+/* Saldolister pr. dato: regnes ud fra de daterede betalinger, så listen kan ses bagud i tid, uanset hvornår noget er afstemt.
+   Kunden: pris minus indbetalinger til og med datoen (afbestilt senest på datoen = det beløb, vi beholdt).
+   Leverandøren: skyldig i dag plus det, der er betalt efter datoen. Priser og indkøb er dem, rejsen har i dag. */
+var RSC = {};
+function rSaldo(dd){ if(RSC.dd === dd && RSC.kilde === D.rap) return RSC.r;
+  var kb = {}, le = {};
+  (D.rap.kunde || []).forEach(function(p){ if(!p.transaktionsdato || p.transaktionsdato > dd) return; var x = kb[p.folder_number] || (kb[p.folder_number] = { d: 0, v: 0 }); x.d += +p.transaktionsbeloeb_dkk || 0; x.v += +p.transaktionsbeloeb_kundevaluta || 0; });
+  (D.rap.lev || []).forEach(function(l){ if(l.folder && l.betalingsdato && l.betalingsdato > dd) le[l.folder] = (le[l.folder] || 0) + (+l.beloeb_dkk || 0); });
+  var r = (D.rap.afr || []).filter(function(a){ return rEgte(a) && !/test/i.test(a.folder || '') && a.solgt_dato && a.solgt_dato <= dd; }).map(function(a){
+    var k = kb[a.folder] || { d: 0, v: 0 }, canx = a.status === 'canx' && (!a.afbestilt_dato || a.afbestilt_dato <= dd), ef = le[a.folder] || 0;
+    var o = { folder: a.folder, kundens_efternavn: a.kundens_efternavn, kundens_fornavn: a.kundens_fornavn, solgt_dato: a.solgt_dato, afrejsedato: a.afrejsedato, status: a.status, valuta: a.valuta,
+      pris_val: canx ? k.v : +a.totalpris_kundevaluta || 0, betalt_val: k.v, pris_dkk: canx ? +a.omsaetning_dkk || 0 : +a.totalpris_dkk || 0, betalt_dkk: k.d,
+      indkoeb_dkk: +a.indkoeb_dkk || 0, skyldig_lev: (+a.udestaaende_dkk || 0) + ef };
+    o.saldo_val = o.pris_val - o.betalt_val; o.saldo_dkk = canx ? 0 : (a.valuta === 'DKK' || !o.pris_val ? o.pris_dkk - o.betalt_dkk : o.saldo_val * (o.pris_dkk / o.pris_val));
+    o.betalt_lev = o.indkoeb_dkk - o.skyldig_lev; return o; });
+  RSC = { dd: dd, kilde: D.rap, r: r }; return r; }
+function rSDato(){ var sp = rSpaend(S.rper); return S.rdato || (sp[1] > T0 ? T0 : sp[1]); }
 function rI(d, sp){ return !!d && d >= sp[0] && d <= sp[1]; }
 var tAfr = function(a){ return [['Omsætning', rS(a,'omsaetning_dkk')], ['Indkøb', rS(a,'indkoeb_dkk')], ['Dækningsbidrag', rS(a,'db_dkk')]]; };
 var tPris = function(a){ return [['Pris', rS(a,'totalpris_dkk')], ['Indkøb', rS(a,'indkoeb_dkk')]]; };
@@ -1272,7 +1296,11 @@ var RAP = [
   { id:'lev', g:'Leverandørbetalinger', base:'lev', ark:'Leverandørbetalinger', navn:function(pn){ return 'Leverandørbetalinger i ' + pn; }, f:function(r, P){ return rI(r.betalingsdato, P); },
     tot:function(a){ var f = function(k){ return sum(a.filter(function(r){ return r.art === k; }), function(r){ return r.beloeb_dkk; }); }; return [['På rejser', f('leverandoer')], ['Erstatning modtaget', -f('erstatning')], ['Ikke en rejse', f('ikke_rejse')]]; } },
   { id:'levforud', g:'Leverandørbetalinger', base:'lev', ark:'Betalt, afrejse efter', navn:function(pn){ return 'Betalt i ' + pn + ' for rejser med afrejse efter ' + pn; }, f:function(r, P){ return rI(r.betalingsdato, P) && !!r.afrejsedato && r.afrejsedato > P[1]; }, tot:tLev },
-  { id:'levefter', g:'Leverandørbetalinger', base:'lev', ark:'Afrejst, betalt efter', navn:function(pn){ return 'Afrejser i ' + pn + ', betalt til leverandør efter ' + pn; }, f:function(r, P){ return rI(r.afrejsedato, P) && !!r.betalingsdato && r.betalingsdato > P[1]; }, tot:tLev }
+  { id:'levefter', g:'Leverandørbetalinger', base:'lev', ark:'Afrejst, betalt efter', navn:function(pn){ return 'Afrejser i ' + pn + ', betalt til leverandør efter ' + pn; }, f:function(r, P){ return rI(r.afrejsedato, P) && !!r.betalingsdato && r.betalingsdato > P[1]; }, tot:tLev },
+  { id:'deb', g:'Saldolister pr. dato', base:'deb', ark:'Debitorliste', navn:function(pn, nn, dn){ return 'Debitorliste pr. ' + dn + ' (kunderne skylder)'; }, rows:function(dd){ return rSaldo(dd).filter(function(o){ return Math.abs(o.saldo_val) >= 1; }); }, tot:function(a){ return [['Skylder', sum(a.filter(function(o){ return o.saldo_dkk > 0; }), function(o){ return o.saldo_dkk; })], ['Betalt for meget', -sum(a.filter(function(o){ return o.saldo_dkk < 0; }), function(o){ return o.saldo_dkk; })]]; } },
+  { id:'kred', g:'Saldolister pr. dato', base:'kred', ark:'Kreditorliste', navn:function(pn, nn, dn){ return 'Kreditorliste pr. ' + dn + ' (afrejst, skyldig til leverandører)'; }, rows:function(dd){ return rSaldo(dd).filter(function(o){ return o.afrejsedato && o.afrejsedato <= dd && o.afrejsedato >= AAR + '-01-01' && Math.abs(o.skyldig_lev) >= 1; }); }, tot:function(a){ return [['Skyldig', rS(a,'skyldig_lev')]]; } },
+  { id:'forud', g:'Saldolister pr. dato', base:'kred', ark:'Forudbetalt leverandører', navn:function(pn, nn, dn){ return 'Forudbetalt til leverandører pr. ' + dn + ' (afrejse efter)'; }, rows:function(dd){ return rSaldo(dd).filter(function(o){ return o.afrejsedato && o.afrejsedato > dd && Math.abs(o.betalt_lev) >= 1; }); }, tot:function(a){ return [['Forudbetalt', rS(a,'betalt_lev')], ['Skyldig', rS(a,'skyldig_lev')]]; } },
+  { id:'kforud', g:'Saldolister pr. dato', base:'kforud', ark:'Kundernes forudbetalinger', navn:function(pn, nn, dn){ return 'Kundernes forudbetalinger pr. ' + dn + ' (afrejse efter)'; }, rows:function(dd){ return rSaldo(dd).filter(function(o){ return o.afrejsedato && o.afrejsedato > dd && Math.abs(o.betalt_dkk) >= 1; }); }, tot:function(a){ return [['Indbetalt', rS(a,'betalt_dkk')]]; } }
 ];
 var RPER = [['q1','1. kvartal'],['q2','2. kvartal'],['q3','3. kvartal'],['q4','4. kvartal'],['aar','Hele ' + AAR]];
 function rKv(aar, m1, m2){ var sl = new Date(aar, m2, 0).getDate(), p2 = function(n){ return String(n).padStart(2, '0'); }; return [aar + '-' + p2(m1) + '-01', aar + '-' + p2(m2) + '-' + p2(sl)]; }
@@ -1280,8 +1308,8 @@ function rSpaend(p){ var q = { q1:[1,3], q2:[4,6], q3:[7,9], q4:[10,12] }[p]; re
 function rNaeste(p){ return p === 'q1' ? rKv(AAR, 4, 6) : p === 'q2' ? rKv(AAR, 7, 9) : p === 'q3' ? rKv(AAR, 10, 12) : p === 'q4' ? rKv(AAR + 1, 1, 3) : rKv(AAR + 1, 1, 12); }
 function rNavn(p){ return p === 'aar' || !{ q1:1, q2:1, q3:1, q4:1 }[p] ? String(AAR) : p.slice(1) + '. kvartal ' + AAR; }
 function rNNavn(p){ return p === 'q4' ? '1. kvartal ' + (AAR + 1) : p === 'aar' || !{ q1:1, q2:1, q3:1 }[p] ? String(AAR + 1) : (+p.slice(1) + 1) + '. kvartal ' + AAR; }
-function rTitel(R){ return R.navn(rNavn(S.rper), rNNavn(S.rper)); }
-function rRaekker(R){ var B = RBASE[R.base], P = rSpaend(S.rper), N = rNaeste(S.rper), a = (D.rap && D.rap[R.base]) || [];
+function rTitel(R){ return R.navn(rNavn(S.rper), rNNavn(S.rper), rDato(rSDato())); }
+function rRaekker(R){ if(R.rows) return D.rap ? R.rows(rSDato()) : []; var B = RBASE[R.base], P = rSpaend(S.rper), N = rNaeste(S.rper), a = (D.rap && D.rap[R.base]) || [];
   return a.filter(function(r){ return (!B.filter || B.filter(r)) && R.f(r, P, N); }); }
 function rDato(s){ return s ? s.slice(8,10) + '.' + s.slice(5,7) + '.' + s.slice(0,4) : ''; }
 function rCelle(r, k){ var v = r[k[0]], t = k[2];
@@ -1293,7 +1321,7 @@ function rCelle(r, k){ var v = r[k[0]], t = k[2];
   if(t === 'm') return esc(RMETODE[v] || v || '');
   if(t === 'a') return esc(RART[v] || v || '');
   return esc(v == null ? '' : v); }
-function rHent(){ if(D.rap || D.rapHenter) return; D.rapHenter = true; var n = Object.keys(RBASE);
+function rHent(){ if(D.rap || D.rapHenter) return; D.rapHenter = true; var n = Object.keys(RBASE).filter(function(k){ return RBASE[k].tabel; });
   Promise.all(n.map(function(k){ return alle(RBASE[k].tabel, RBASE[k].orden); })).then(function(x){ D.rap = {}; n.forEach(function(k, i){ D.rap[k] = x[i]; }); D.rapHenter = false; D.rapFejl = ''; if(S.p === 'revisor') tegn(true); })
     .catch(function(e){ D.rapHenter = false; D.rapFejl = String(e && e.message || e); if(S.p === 'revisor') tegn(true); }); }
 function rArk(R, a){ var X = window.XLSX, kol = RBASE[R.base].kol, aoa = [kol.map(function(k){ return k[1]; })];
@@ -1329,7 +1357,7 @@ function sRev(){
   var grupper = [], ud = '';
   RAP.forEach(function(R){ if(grupper.indexOf(R.g) < 0) grupper.push(R.g); });
   grupper.forEach(function(g){ var L = RAP.filter(function(R){ return R.g === g; });
-    ud += '<div class="card pad0"><div class="ch"><span class="t">' + g + '</span><span class="c">' + L.length + '</span></div><div class="sc"><table>'
+    ud += '<div class="card pad0"><div class="ch"><span class="t">' + g + '</span><span class="c">' + L.length + '</span>' + (L[0].rows ? '<span class="r"><input type="date" data-rdato value="' + rSDato() + '" max="' + T0 + '" min="' + (AAR - 1) + '-12-31" style="font:inherit;padding:6px 10px;border:1px solid var(--line);border-radius:10px"></span>' : '') + '</div><div class="sc"><table>'
       + L.map(function(R){ var a = rRaekker(R), t = R.tot(a);
         return '<tr><td class="l" style="white-space:normal;min-width:260px"><b>' + esc(rTitel(R)) + '</b></td><td class="dim" style="white-space:nowrap">' + a.length + ' linjer</td>'
           + '<td style="white-space:nowrap">' + t.map(function(x){ return '<span class="dim">' + x[0] + '</span> <b>' + nf(x[1]) + '</b>'; }).join(' &nbsp;·&nbsp; ') + '</td>'
@@ -1352,7 +1380,7 @@ function go(p){ if(!TEGN[p]) p = 'overblik'; S.p = p; tegn(); var sk0 = API.sk()
 
 INDRE.addEventListener('click', function(ev){
   var e = ev.target.closest('[data-go]'); if(e) return go(e.dataset.go);
-  e = ev.target.closest('[data-rper]'); if(e){ S.rper = e.dataset.rper; S.rlim = 60; return tegn(true); }
+  e = ev.target.closest('[data-rper]'); if(e){ S.rper = e.dataset.rper; S.rdato = ''; S.rlim = 60; return tegn(true); }
   e = ev.target.closest('[data-rvis]'); if(e){ S.rvis = S.rvis === e.dataset.rvis ? '' : e.dataset.rvis; S.rlim = 60; tegn(true); var rt = $('rtabel'); if(rt && rt.scrollIntoView) rt.scrollIntoView({ block: 'start', behavior: 'smooth' }); return; }
   e = ev.target.closest('[data-rx]'); if(e) return rExcel(e.dataset.rx);
   e = ev.target.closest('[data-rmere]'); if(e){ S.rlim = (S.rlim || 60) + 200; return tegn(true); }
@@ -1382,6 +1410,7 @@ INDRE.addEventListener('click', function(ev){
 });
 INDRE.addEventListener('change', function(ev){
   var e = ev.target;
+  if(e.dataset.rdato != null){ if(e.value){ S.rdato = e.value; S.rlim = 60; tegn(true); } return; }
   if(e.dataset.vp != null){ S.vpst[e.dataset.vp] = e.value; toast('Status er kun markeret på din skærm — den gemmes ikke endnu.'); return tegn(true); }
   if(e.dataset.bf){ var l = D.bank.find(function(x){ return x.i === +e.dataset.i; }), bf = e.dataset.bf, foer = l[bf], ny = e.value.trim() || null; if((foer || null) === ny) return; if(bf === 'kat' && !KAT[ny]){ e.value = foer; return; } l[bf] = ny; l.ret = true; MODEL = {}; tegn(true); return API.gemLinje(l, bf, ny).then(function(fejl){ if(fejl){ l[bf] = foer; MODEL = {}; tegn(true); toast('Rettelsen blev ikke gemt: ' + fejl); } else toast('Gemt.'); }); }
   var m = { levval: 'levVal', bacc: 'bacc', bkat: 'bkat', bmon: 'bmon' }[e.id]; if(m){ S[m] = e.value; S.blim = 80; return tegn(true); }
