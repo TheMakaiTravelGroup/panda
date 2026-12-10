@@ -1,6 +1,6 @@
 /* ═══ Panda · modul: Økonomi — modules/okonomi.v1.js ═══
    R1045–R1049 og R1051–R1061 (Wendie 18.–19.11.2026): hele Økonomi-menuen på dansk i dashboard-designet, bygget på
-   kontoudskrifterne og e-conomics kontoplan. Sider: Overblik · Budget & resultat · Saldobalance · Leverandørbetalinger ·
+   kontoudskrifterne og e-conomics kontoplan. Sider: Overblik · Budget & resultat · Saldobalance · Moms & bogføring · Rapporter til revisor (R1103) · Leverandørbetalinger ·
    Bank & afstemning · Likviditet · Interne balancer · Afklaring · Flere sider.
 
    Data (maldivia-core):
@@ -30,7 +30,7 @@
    samme måneder; den løbende måned vises som forventet. Resten af året skønnes som seneste hele måned (Wendie 06.12.2026). */
 window.PandaOkonomi = (function(){
 'use strict';
-const VERSION = 'okonomi v1.10';
+const VERSION = 'okonomi v1.11';
 const AAR = 2026;
 let VAERT = null, ROD = null, INDRE = null, OBS = null, LAESER = false, APP = null, GEMT_S = null, D = null;
 
@@ -617,7 +617,7 @@ function monOpt(v){ return '<option value="alle">Alle måneder</option>' + MON.m
 function aarListe(){ var a = {}; a[AAR] = 1; D.solgt.concat(D.vp).forEach(function(r){ a[+r.afrejse.slice(0,4)] = 1; }); return Object.keys(a).map(Number).sort(); }
 
 /* ═══ SIDER ═══ */
-var SIDER = [['overblik','Overblik'],['budget','Budget & resultat'],['saldo','Saldobalance'],['moms','Moms & bogføring'],['leverandoer','Leverandørbetalinger'],['bank','Bank & afstemning'],['kurs','Valutakurs'],['likviditet','Likviditet'],['ejere','Interne balancer'],['afklaring','Afklaring'],['mere','Flere sider']];
+var SIDER = [['overblik','Overblik'],['budget','Budget & resultat'],['saldo','Saldobalance'],['moms','Moms & bogføring'],['revisor','Rapporter til revisor'],['leverandoer','Leverandørbetalinger'],['bank','Bank & afstemning'],['kurs','Valutakurs'],['likviditet','Likviditet'],['ejere','Interne balancer'],['afklaring','Afklaring'],['mere','Flere sider']];
 var IKON = { Dashboard:'<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>',
   Enquiries:'<path d="M3 13h5l1.5 3h5L16 13h5"/><path d="M5 5h14l2 8v6H3v-6z"/>', 'Team Maldivia':'<circle cx="9" cy="8" r="3.2"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.700 6 6"/><circle cx="17.500" cy="9" r="2.400"/><path d="M16.500 14.200c2.700.300 4.500 2.500 4.500 5.300"/>',
   Sales:'<path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/>', Knowledge:'<path d="M4 5h6a2 2 0 0 1 2 2v12a2 2 0 0 0-2-2H4z"/><path d="M20 5h-6a2 2 0 0 0-2 2v12a2 2 0 0 1 2-2h6z"/>',
@@ -1231,12 +1231,108 @@ function sMere(){
   + '<div class="grid g2">' + p.map(function(x){ return '<div class="card ph" style="color:var(--ink)"><div class="ch"><span class="t">' + x[0] + '</span><span class="pill v">' + x[2] + '</span></div><p style="margin:0;color:var(--ink2)">' + x[1] + '</p></div>'; }).join('') + '</div>';
 }
 
-var TEGN = { overblik: sOverblik, budget: sBudget, saldo: sSaldo, moms: sMoms, leverandoer: sLev, bank: sBank, kurs: sKurs, likviditet: sLikv, ejere: sEjere, afklaring: sAfk, mere: sMere };
+/* ═══ R1103 (Wendie 09.–10.12.2026): Rapporter til revisor ═══
+   De fire rapporter, Martinsen i dag får fra Dolphin, trukket fra Panda: Afrejser, Solgte rejser, Kundebetalinger og
+   Leverandørbetalinger. Kilder: v_rapport_afrejser, v_rapport_solgte_rejser, v_rapport_kundebetalinger,
+   v_rapport_leverandoerbetalinger (afstemte tal: omsætning = kundens betalinger, indkøb = ydelserne). Hentes først,
+   når siden åbnes. Excel dannes i browseren (XLSX). */
+var RSTATUS = { faerdig:'Afrejst', canx:'Afbestilt', bekraeftet:'Bekræftet', bb_sendt:'Bekræftelse sendt', klar_til_afrejse:'Klar til afrejse', god_tur:'På rejse' };
+var RMETODE = { bankoverfoersel:'Bankoverførsel', kort:'Kort' };
+var RART = { leverandoer:'Leverandør', erstatning:'Erstatning', ikke_rejse:'Ikke en rejse' };
+function rEgte(r){ return !/^(mellemlanding|tabt|voided)$/.test(r.status || ''); }
+var RAP = [
+  { id:'afr', navn:'Afrejser', kort:'Rejser med afrejse i perioden', tabel:'v_rapport_afrejser', orden:'afrejsedato', dato:'afrejsedato', filter:rEgte,
+    kol:[['folder','Folder'],['kundens_efternavn','Efternavn'],['kundens_fornavn','Fornavn'],['solgt_dato','Solgt','d'],['afrejsedato','Afrejse','d'],['hjemkomstdato','Hjemkomst','d'],['status','Status','s'],['afbestilt_dato','Afbestilt','d'],['valuta','Valuta'],['totalpris_kundevaluta','Pris i kundens valuta','n'],['totalpris_dkk','Pris (kr.)','n'],['omsaetning_dkk','Omsætning (kr.)','n'],['indkoeb_dkk','Indkøb (kr.)','n'],['db_dkk','Dækningsbidrag (kr.)','n'],['betalt_bank_dkk','Betalt til leverandører (kr.)','n'],['udestaaende_dkk','Skyldig til leverandører (kr.)','n'],['momsordning','Momsordning']],
+    vis:['folder','kundens_efternavn','afrejsedato','status','omsaetning_dkk','indkoeb_dkk','db_dkk'],
+    tot:function(a){ return [['Omsætning', sum(a, function(r){ return r.omsaetning_dkk; })], ['Indkøb', sum(a, function(r){ return r.indkoeb_dkk; })], ['Dækningsbidrag', sum(a, function(r){ return r.db_dkk; })]]; } },
+  { id:'solgt', navn:'Solgte rejser', kort:'Rejser solgt i perioden', tabel:'v_rapport_solgte_rejser', orden:'bekraeftelsesdato', dato:'bekraeftelsesdato', filter:rEgte,
+    kol:[['folder','Folder'],['kundens_efternavn','Efternavn'],['kundens_fornavn','Fornavn'],['bekraeftelsesdato','Solgt','d'],['afrejsedato','Afrejse','d'],['status','Status','s'],['afbestilt_dato','Afbestilt','d'],['valuta','Valuta'],['beloeb_kundevaluta','Pris i kundens valuta','n'],['folder_total_payable_dkk','Pris (kr.)','n'],['indkoeb_dkk','Indkøb (kr.)','n'],['momsordning','Momsordning']],
+    vis:['folder','kundens_efternavn','bekraeftelsesdato','afrejsedato','status','folder_total_payable_dkk','indkoeb_dkk'],
+    tot:function(a){ var s = sum(a, function(r){ return r.folder_total_payable_dkk; }), i = sum(a, function(r){ return r.indkoeb_dkk; }); return [['Salg', s], ['Indkøb', i], ['Forventet dækningsbidrag', s - i]]; } },
+  { id:'kunde', navn:'Kundebetalinger', kort:'Ind- og udbetalinger fra kunder i perioden', tabel:'v_rapport_kundebetalinger', orden:'transaktionsdato', dato:'transaktionsdato',
+    kol:[['folder_number','Folder'],['kundens_efternavn','Efternavn'],['kundens_fornavn','Fornavn'],['transaktionsdato','Dato','d'],['retning','Type','r'],['transaktionsbeloeb_dkk','Beløb (kr.)','n'],['kundens_valuta','Valuta'],['transaktionsbeloeb_kundevaluta','Beløb i kundens valuta','n'],['valutakurs','Kurs','k'],['betalingsmetode','Betalingsmåde','m'],['psp','Indløser'],['konto','Bankkonto'],['afregningsdato','Udbetalt til banken','d'],['gebyr_dkk','Kortgebyr (kr.)','n'],['afrejsedato','Afrejse','d']],
+    vis:['folder_number','kundens_efternavn','transaktionsdato','retning','transaktionsbeloeb_dkk','betalingsmetode','gebyr_dkk'],
+    tot:function(a){ return [['Indbetalt', sum(a.filter(function(r){ return r.retning === 'ind'; }), function(r){ return r.transaktionsbeloeb_dkk; })], ['Betalt retur', -sum(a.filter(function(r){ return r.retning !== 'ind'; }), function(r){ return r.transaktionsbeloeb_dkk; })], ['Kortgebyr', sum(a, function(r){ return r.gebyr_dkk; })]]; } },
+  { id:'lev', navn:'Leverandørbetalinger', kort:'Betalinger til leverandører i perioden, fordelt på rejser', tabel:'v_rapport_leverandoerbetalinger', orden:'betalingsdato', dato:'betalingsdato',
+    kol:[['folder','Folder'],['kundens_efternavn','Efternavn'],['afrejsedato','Afrejse','d'],['betalingsdato','Betalt','d'],['omkostningsdato','Omkostningsdato','d'],['leverandoer','Leverandør'],['leverandoerkode','Leverandørkode'],['art','Art','a'],['vareforbrugskonto_economic','Konto i e-conomic'],['beloeb_dkk','Beløb (kr.)','n'],['valuta','Valuta'],['beloeb_valuta','Beløb i valuta','n'],['kurs','Kurs','k'],['bankkonto','Bankkonto'],['bankkonto_economic','Bankkonto i e-conomic'],['bilag','Bilag'],['economic_bilag','Bilag i e-conomic'],['banktekst','Tekst på kontoudtoget'],['note','Note']],
+    vis:['folder','kundens_efternavn','betalingsdato','leverandoer','beloeb_dkk','vareforbrugskonto_economic','bilag'],
+    tot:function(a){ var f = function(k){ return sum(a.filter(function(r){ return r.art === k; }), function(r){ return r.beloeb_dkk; }); }; return [['Betalt på rejser', f('leverandoer')], ['Erstatning modtaget', -f('erstatning')], ['Ikke en rejse', f('ikke_rejse')]]; } }
+];
+var RPER = [['q1','1. kvartal'],['q2','2. kvartal'],['q3','3. kvartal'],['q4','4. kvartal'],['aar','Hele ' + AAR]];
+function rSpaend(p){ var q = { q1:[1,3], q2:[4,6], q3:[7,9], q4:[10,12], aar:[1,12] }[p] || [1,12], sl = new Date(AAR, q[1], 0).getDate(), p2 = function(n){ return String(n).padStart(2, '0'); };
+  return [AAR + '-' + p2(q[0]) + '-01', AAR + '-' + p2(q[1]) + '-' + p2(sl)]; }
+function rNavn(p){ return (RPER.filter(function(x){ return x[0] === p; })[0] || RPER[4])[1] + (p === 'aar' ? '' : ' ' + AAR); }
+function rRaekker(R){ var sp = rSpaend(S.rper), a = (D.rap && D.rap[R.id]) || [];
+  return a.filter(function(r){ var d = r[R.dato]; return d && d >= sp[0] && d <= sp[1] && (!R.filter || R.filter(r)); }); }
+function rDato(s){ return s ? s.slice(8,10) + '.' + s.slice(5,7) + '.' + s.slice(0,4) : ''; }
+function rCelle(r, k){ var v = r[k[0]], t = k[2];
+  if(t === 'n') return v == null ? '' : nf2(v);
+  if(t === 'k') return v == null || +v === 1 ? '' : (+v).toLocaleString('da-DK', { maximumFractionDigits: 4 });
+  if(t === 'd') return rDato(v);
+  if(t === 's') return esc(RSTATUS[v] || v || '');
+  if(t === 'r') return v === 'ind' ? 'Indbetaling' : 'Udbetaling';
+  if(t === 'm') return esc(RMETODE[v] || v || '');
+  if(t === 'a') return esc(RART[v] || v || '');
+  return esc(v == null ? '' : v); }
+function rHent(){ if(D.rap || D.rapHenter) return; D.rapHenter = true;
+  Promise.all(RAP.map(function(R){ return alle(R.tabel, R.orden); })).then(function(x){ D.rap = {}; RAP.forEach(function(R, i){ D.rap[R.id] = x[i]; }); D.rapHenter = false; D.rapFejl = ''; if(S.p === 'revisor') tegn(true); })
+    .catch(function(e){ D.rapHenter = false; D.rapFejl = String(e && e.message || e); if(S.p === 'revisor') tegn(true); }); }
+function rArk(R, a){ var X = window.XLSX, hoved = R.kol.map(function(k){ return k[1]; }), aoa = [hoved];
+  a.forEach(function(r){ aoa.push(R.kol.map(function(k){ var v = r[k[0]], t = k[2];
+    if(v == null || v === '') return null;
+    if(t === 'n' || t === 'k') return { t: 'n', v: +v, z: t === 'n' ? '#,##0.00' : '0.0000' };
+    if(t === 'd') return { t: 'n', v: Math.round((Date.UTC(+v.slice(0,4), +v.slice(5,7) - 1, +v.slice(8,10)) - Date.UTC(1899, 11, 30)) / 864e5), z: 'dd-mm-yyyy' };
+    if(t === 's') return RSTATUS[v] || v; if(t === 'r') return v === 'ind' ? 'Indbetaling' : 'Udbetaling'; if(t === 'm') return RMETODE[v] || v; if(t === 'a') return RART[v] || v;
+    return String(v); })); });
+  aoa.push(R.kol.map(function(k, i){ if(i === 0) return 'I alt'; return k[2] === 'n' ? { t: 'n', v: Math.round(sum(a, function(r){ return r[k[0]]; }) * 100) / 100, z: '#,##0.00' } : null; }));
+  var ws = X.utils.aoa_to_sheet(aoa);
+  ws['!cols'] = R.kol.map(function(k){ return { wch: k[2] === 'n' ? 16 : k[2] === 'd' ? 12 : /note|tekst|bilag$/i.test(k[0]) ? 44 : Math.max(12, k[1].length + 2) }; });
+  ws['!freeze'] = { xSplit: 0, ySplit: 1 };
+  return ws; }
+function rExcel(id){ var X = window.XLSX; if(!X || !X.utils) return toast('Excel-biblioteket er ikke hentet. Genindlæs siden og prøv igen.');
+  if(!D.rap) return toast('Rapporterne hentes stadig.');
+  var per = rNavn(S.rper), sp = rSpaend(S.rper), wb = X.utils.book_new(), liste = id === 'alle' ? RAP : RAP.filter(function(R){ return R.id === id; });
+  if(id === 'alle'){ var ov = [['Rapporter til revisor · ' + per], ['Periode', rDato(sp[0]) + ' – ' + rDato(sp[1])], ['Trukket fra Panda', rDato(T0)], [], ['Rapport', 'Linjer', 'Nøgletal', 'Beløb (kr.)']];
+    RAP.forEach(function(R){ var a = rRaekker(R); R.tot(a).forEach(function(t, i){ ov.push([i ? '' : R.navn, i ? null : a.length, t[0], { t: 'n', v: Math.round(t[1] * 100) / 100, z: '#,##0.00' }]); }); });
+    var w0 = X.utils.aoa_to_sheet(ov); w0['!cols'] = [{ wch: 26 }, { wch: 10 }, { wch: 28 }, { wch: 18 }]; X.utils.book_append_sheet(wb, w0, 'Oversigt'); }
+  liste.forEach(function(R){ X.utils.book_append_sheet(wb, rArk(R, rRaekker(R)), R.navn); });
+  var navn = (id === 'alle' ? 'Rapporter til revisor' : liste[0].navn) + ' ' + per + ' (Panda ' + rDato(T0) + ').xlsx';
+  try { X.writeFile(wb, navn); toast('Hentet: ' + navn); } catch(e){ toast('Filen kunne ikke dannes: ' + (e && e.message || e)); } }
+function sRev(){
+  if(!S.rper) S.rper = 'q' + (Math.floor((+T0.slice(5,7) - 1) / 3) + 1);
+  rHent();
+  var per = rNavn(S.rper), sp = rSpaend(S.rper);
+  var valg = '<div style="display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;margin:0 0 16px"><span class="seg dk">' + RPER.map(function(p){ return '<button data-rper="' + p[0] + '" class="' + (S.rper === p[0] ? 'on' : '') + '">' + p[1] + '</button>'; }).join('') + '</span>'
+    + (D.rap ? '<button class="btn" data-rx="alle">Hent alle fire i én Excel-fil</button>' : '') + '</div>';
+  var h = hero('Rapporter til revisor', per + ' · ' + rDato(sp[0]) + ' – ' + rDato(sp[1]), 'Afrejser, solgte rejser, kundebetalinger og leverandørbetalinger — trukket fra Panda, klar til Martinsen.');
+  if(D.rapFejl) return h + valg + '<div class="card"><p style="margin:0;color:var(--ink2)">Rapporterne kunne ikke hentes: ' + esc(D.rapFejl) + '</p></div>';
+  if(!D.rap) return h + valg + '<div class="card"><p style="margin:0;color:var(--ink2)">Henter rapporterne …</p></div>';
+  var kort = RAP.map(function(R){ var a = rRaekker(R), t = R.tot(a);
+    return '<div class="card"><div class="ch"><span class="t">' + R.navn + '</span><span class="c">' + a.length + '</span><span class="s">' + R.kort + '</span></div>'
+      + '<div style="display:grid;grid-template-columns:1fr auto;gap:8px 24px;font-size:15px;color:var(--ink2);font-variant-numeric:tabular-nums">' + t.map(function(x, i){ var st = i === t.length - 1 && (R.id === 'afr' || R.id === 'solgt'), b = st ? 'border-top:1px solid var(--line,#e7e3f3);padding-top:8px;' : ''; return '<span style="' + b + '">' + x[0] + '</span><span style="' + b + 'text-align:right;color:var(--ink);font-weight:' + (st ? 700 : 600) + '">' + nf(x[1]) + ' kr.</span>'; }).join('') + '</div>'
+      + '<div style="display:flex;gap:8px;margin-top:14px"><button class="btn" data-rx="' + R.id + '">Hent Excel</button><button class="btn l" data-rvis="' + R.id + '">' + (S.rvis === R.id ? 'Skjul linjerne' : 'Vis linjerne') + '</button></div></div>'; }).join('');
+  var tabel = '';
+  var V = RAP.filter(function(R){ return R.id === S.rvis; })[0];
+  if(V){ var a = rRaekker(V), lim = S.rlim || 60, kol = V.kol.filter(function(k){ return V.vis.indexOf(k[0]) >= 0; });
+    tabel = '<div class="card pad0" id="rtabel"><div class="ch"><span class="t">' + V.navn + ' · ' + per + '</span><span class="c">' + a.length + '</span><span class="s">Excel-filen har alle ' + V.kol.length + ' kolonner</span></div><div class="sc"><table><tr>'
+      + kol.map(function(k, i){ return '<th' + (k[2] === 'n' ? '' : ' class="l"') + '>' + k[1] + '</th>'; }).join('') + '</tr>'
+      + a.slice(0, lim).map(function(r){ return '<tr>' + kol.map(function(k){ var ref = (k[0] === 'folder' || k[0] === 'folder_number') && r[k[0]];
+          return '<td class="' + (k[2] === 'n' ? (+r[k[0]] < -0.5 ? 'neg' : '') : 'l') + (ref ? ' mono' : '') + '"' + (ref ? ' data-rejse="' + esc(ref) + '" style="cursor:pointer"' : '') + '>' + rCelle(r, k) + '</td>'; }).join('') + '</tr>'; }).join('')
+      + (a.length ? '<tr>' + kol.map(function(k, i){ return i === 0 ? '<td class="l"><b>I alt</b></td>' : k[2] === 'n' ? '<td><b>' + nf2(sum(a, function(r){ return r[k[0]]; })) + '</b></td>' : '<td></td>'; }).join('') + '</tr>' : '<tr><td colspan="' + kol.length + '" class="dim l">Ingen linjer i perioden.</td></tr>')
+      + '</table></div>' + (a.length > lim ? '<p class="note"><button class="btn l" data-rmere="1">Vis flere (' + (a.length - lim) + ' til)</button></p>' : '') + '</div>'; }
+  return h + valg + '<div class="grid"><div class="grid g2">' + kort + '</div>' + tabel + '</div>';
+}
+
+var TEGN = { overblik: sOverblik, budget: sBudget, saldo: sSaldo, moms: sMoms, revisor: sRev, leverandoer: sLev, bank: sBank, kurs: sKurs, likviditet: sLikv, ejere: sEjere, afklaring: sAfk, mere: sMere };
 function tegn(behold){ var sk = API.sk(), y = sk ? sk.scrollTop : 0; API.S = S; menu(); $('side').innerHTML = TEGN[S.p](); if(sk) sk.scrollTop = behold ? y : sk.scrollTop; }
 function go(p){ if(!TEGN[p]) p = 'overblik'; S.p = p; tegn(); var sk0 = API.sk(); if(sk0) sk0.scrollTop = 0; var t = INDRE.querySelector('#tabs .on'); if(t && t.scrollIntoView) t.scrollIntoView({ block: 'nearest', inline: 'center' }); }
 
 INDRE.addEventListener('click', function(ev){
   var e = ev.target.closest('[data-go]'); if(e) return go(e.dataset.go);
+  e = ev.target.closest('[data-rper]'); if(e){ S.rper = e.dataset.rper; S.rlim = 60; return tegn(true); }
+  e = ev.target.closest('[data-rvis]'); if(e){ S.rvis = S.rvis === e.dataset.rvis ? '' : e.dataset.rvis; S.rlim = 60; tegn(true); var rt = $('rtabel'); if(rt && rt.scrollIntoView) rt.scrollIntoView({ block: 'start', behavior: 'smooth' }); return; }
+  e = ev.target.closest('[data-rx]'); if(e) return rExcel(e.dataset.rx);
+  e = ev.target.closest('[data-rmere]'); if(e){ S.rlim = (S.rlim || 60) + 200; return tegn(true); }
   e = ev.target.closest('[data-aar]'); if(e){ S.aar = +e.dataset.aar; S.aaben = ''; return tegn(true); }
   e = ev.target.closest('[data-vis]'); if(e){ S.vis = e.dataset.vis; return tegn(true); }
   e = ev.target.closest('[data-bkonto]'); if(e){ S.bkonto = e.dataset.bkonto; S.bq = ''; S.bkat = 'alle'; S.bacc = 'alle'; S.bmon = 'alle'; S.busik = false; S.blim = 80; return go('bank'); }
