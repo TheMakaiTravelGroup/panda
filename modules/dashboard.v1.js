@@ -411,13 +411,27 @@ class Component extends DCLogic {
       if(add.sm) this.anim('smK', 3400, true);
     }, { threshold: .18 });
     this._tick = setInterval(() => this.setState({ now: Date.now() }), 20000);
+    /* R1106: dashboardet henter nye tal af sig selv — hvert 5. minut og når fanen bliver aktiv igen (efter mindst 1 minut) */
+    this._sidst = Date.now(); this._rorte = 0;
+    this._ror = () => { this._rorte = Date.now(); };
+    ROD.addEventListener('pointerdown', this._ror, true); ROD.addEventListener('keydown', this._ror, true);
+    this._frisk = (tvang) => {
+      if(window.__view !== 'dash' || document.hidden || typeof viewDash !== 'function' || this._henter) return;
+      if(!tvang && Date.now() - this._rorte < 45000) return;
+      const fo = document.activeElement; if(fo && /^(INPUT|TEXTAREA|SELECT)$/.test(fo.tagName)) return;
+      this._henter = true; this._sidst = Date.now();
+      Promise.resolve(viewDash()).catch(() => {}).then(() => { this._henter = false; });
+    };
+    this._auto = setInterval(() => this._frisk(false), 300000);
+    this._synl = () => { if(!document.hidden && Date.now() - this._sidst > 60000) this._frisk(true); };
+    document.addEventListener('visibilitychange', this._synl);
     this._pf = setInterval(() => { if(!this.reduce && !this.state.phov && !(ROD && ROD.querySelector('.ns:hover'))) this.setState({ pf: this.state.pf + 1, pmv: true }); }, 9000);
     this._t = setTimeout(() => { ROD.querySelectorAll('[data-rv]').forEach(el => this._io.observe(el)); this.measure(); this.startGlobe(); }, 60);
     this._mg0 = performance.now(); this._mgi = setInterval(() => this.drawMinis(), this.reduce ? 1500 : 66); setTimeout(() => this.drawMinis(), 80);
     this._t2 = setTimeout(() => this.measure(), 700); if(document.fonts && document.fonts.ready) document.fonts.ready.then(() => this.measure());
   }
   componentWillUnmount(){
-    clearTimeout(this._t); clearTimeout(this._t2); clearInterval(this._pf); clearInterval(this._mgi); clearInterval(this._tick); cancelAnimationFrame(this._fr);
+    clearTimeout(this._t); clearTimeout(this._t2); clearInterval(this._pf); clearInterval(this._mgi); clearInterval(this._tick); clearInterval(this._auto); if(this._synl) document.removeEventListener('visibilitychange', this._synl); cancelAnimationFrame(this._fr);
     SCR.removeEventListener('scroll', this._on); window.removeEventListener('resize', this._on);
     if(this._io) this._io.disconnect();
     Object.keys(this._r).forEach(k => cancelAnimationFrame(this._r[k]));
@@ -1249,13 +1263,17 @@ function dashBuild(IN){
       pbL: '', pbR: '', ring: 1, facts: [], act: 'Open the trip', tripKey: k, noTask: true, dkk: o.rest * (o.cur === 'NOK' ? IN.fxNok : 1) });
     DUE[id] = diff(due, t0); SH[id] = [nm, 'Balance · ' + amt + ' · ' + (t.ref_no || '')];
   });
-  /* leverandører: Pandas egen liste (VENDOR_PAYMENTS + afstemningen), kun med finance-adgang */
-  if(IN.perms.fin) (IN.vendors || []).forEach((p, i) => {
-    if(!(p.dkk > 0) || p.status !== 'aaben' || !p.due || p.due > plus(t0, 14)) return;
-    const ref = (p.branch === 'MN' || p.branch === 'NO' ? 'MN' : 'MD') + p.folder, t = IN.trips.find(x => x.ref_no === ref), k = t ? reg(t) : ref;
-    const id = 's' + i, v = String(p.vendor || '').replace(/\s*\([^)]*\)\s*$/, ''), amt = fmt(Math.abs(p.vendorAmt || p.dkk)) + ' ' + (p.cur || 'DKK');
-    TASKS.push({ id, cat: 'pay', ty: 'sup', urg: 1, title: v, sub: ref, amount: amt, due: dueTxt(p.due), tone: tone(p.due), owner: (t && t.owner) || 'WEN', paid: 0, pbL: '', pbR: '', ring: 1, facts: [], act: 'Open the trip', tripKey: k, noTask: true, dkk: +p.dkk });
-    DUE[id] = diff(p.due, t0); SH[id] = [v, 'Supplier · ' + amt + ' · ' + ref];
+  /* R1106: leverandørbetalinger fra Pandas egne ydelser (trip_elements), kun med finance-adgang */
+  if(IN.perms.fin) (IN.vendors || []).forEach(e => {
+    const due = e.vendor_due_date, buy = +e.buy_amount || 0, bdk = +e.buy_amount_dkk || 0, pdk = +e.paid_amount_dkk || 0;
+    if(!due || due > plus(t0, 14) || !(buy > 0 || bdk > 0)) return;
+    const restAndel = bdk > 0 && pdk > 0 ? Math.max(0, (bdk - pdk) / bdk) : 1;
+    if(restAndel <= 0.005) return;
+    const t = TRIP[e.trip_id] || IN.trips.find(x => x.id === e.trip_id), ref = (e.trips && e.trips.ref_no) || (t && t.ref_no) || '', k = t ? reg(t) : ref;
+    const id = 's' + e.id, v = String((e.fin && e.fin.name) || (e.suppliers && e.suppliers.name) || String(e.description || 'Supplier').split(' — ')[0]).replace(/\s*\([^)]*\)\s*$/, '');
+    const amt = fmt(Math.round((buy > 0 ? buy : bdk) * restAndel)) + ' ' + (buy > 0 ? (e.buy_currency || 'DKK') : 'DKK') + (restAndel < 1 ? ' left' : '');
+    TASKS.push({ id, cat: 'pay', ty: 'sup', urg: 1, title: v, sub: ref, amount: amt, due: dueTxt(due), tone: tone(due), owner: (t && t.owner) || (e.trips && e.trips.owner) || 'WEN', paid: 0, pbL: '', pbR: '', ring: 1, facts: [], act: 'Open the trip', tripKey: k, noTask: true, dkk: Math.round(bdk * restAndel) });
+    DUE[id] = diff(due, t0); SH[id] = [v, 'Supplier · ' + amt + ' · ' + ref];
   });
   /* frister (option_frist) */
   const TT = { pre_departure: 'Pre-departure check', tjek_rejse: 'Check new trip', dokument: 'Document', anledning: 'Occasion', rejsebevis: 'Travel document', leverandoerfaktura: 'Supplier invoice', betaling: 'Payment', option_frist: 'Deadline' };
@@ -1583,9 +1601,14 @@ async function hent(d){
   const segOf = {}; segRows.forEach(p => { if(Array.isArray(p.segmenter) && p.segmenter.length) (segOf[p.element_id] = segOf[p.element_id] || []).push(...p.segmenter); });
   (els || []).forEach(e => { if(segOf[e.id]) e._seg = segOf[e.id]; });
   const fr = { offer_sent: 3, followed_up: 5, thinking: 7, negotiation: 5 }; frist.forEach(f => { if(f.aktiv !== false && f.dage != null) fr[f.stage] = f.dage; });
-  /* R1072: hent nyeste leverandørliste + status fra databasen, før «Supplier payments» bygges */
-  if(typeof vpLoadRecon === 'function') { try { await vpLoadRecon(); } catch(e) {} }
-  const vendors = (typeof VENDOR_PAYMENTS !== 'undefined' ? VENDOR_PAYMENTS : []).map(p => Object.assign({}, p, { status: typeof vpStatus === 'function' ? vpStatus(p) : 'aaben' }));
+  /* R1106 (Wendie 10.12.2026): «Supplier payments» bygges på Pandas egne ydelser (forfald, købspris, betalt — det T-Rex og
+     bankafstemningen sætter) i stedet for Dolphin-listen VENDOR_PAYMENTS fra 13.07.2026. Kun ubetalte med forfald ≤ 14 dage. */
+  let vendors = [];
+  if(FIN()) { try {
+    vendors = (await sel(db.from('trip_elements').select('id,trip_id,element_type,description,vendor_due_date,buy_amount,buy_currency,buy_amount_dkk,paid_amount_dkk,vendor_paid,status,suppliers:supplier_id(name),fin:financial_supplier_id(name),trips!inner(id,ref_no,status,owner)')
+      .not('vendor_due_date', 'is', null).or('vendor_paid.is.null,vendor_paid.eq.false').lte('vendor_due_date', plusD(t0, 14)).order('vendor_due_date').limit(2000))) || [];
+    vendors = vendors.filter(e => e.trips && !['canx', 'voided', 'tabt'].includes(e.trips.status) && !['cx', 'canx', 'refunderet'].includes(String(e.status || '')));
+  } catch(e) { console.warn('R1106 leverandører', e); vendors = []; } }
   const nav = {}; document.querySelectorAll('#nav button[data-v]').forEach(b => { nav[b.dataset.v] = b.style.display !== 'none' ? 1 : 0; });
   delete nav.testdata;
   return { t0, now: Date.now(), fam: (famRows || []).map(r => r.id), brs, trips, tasks: d.rk || [], outNowIds: (d.outNow || []).map(t => t.id), solgt: window.__DNY_SOLGT || null, els, pays, leads, acts, frist: fr,
