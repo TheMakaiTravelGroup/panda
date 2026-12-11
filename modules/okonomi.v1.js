@@ -1,6 +1,6 @@
 /* ═══ Panda · modul: Økonomi — modules/okonomi.v1.js ═══
    R1045–R1049 og R1051–R1061 (Wendie 18.–19.11.2026): hele Økonomi-menuen på dansk i dashboard-designet, bygget på
-   kontoudskrifterne og e-conomics kontoplan. Sider: Overblik · Budget & resultat · Saldobalance · Moms & bogføring · Rapporter til revisor (R1103) · Leverandørbetalinger ·
+   kontoudskrifterne og e-conomics kontoplan. Sider: Overblik · Budget & resultat · Saldobalance · Moms & bogføring · Rapporter til revisor (R1103) · Leverandørbetalinger · Dolphin (R1111) ·
    Bank & afstemning · Likviditet · Interne balancer · Afklaring · Flere sider.
 
    Data (maldivia-core):
@@ -30,7 +30,7 @@
    samme måneder; den løbende måned vises som forventet. Resten af året skønnes som seneste hele måned (Wendie 06.12.2026). */
 window.PandaOkonomi = (function(){
 'use strict';
-const VERSION = 'okonomi v1.14';
+const VERSION = 'okonomi v1.15';
 const AAR = 2026;
 let VAERT = null, ROD = null, INDRE = null, OBS = null, LAESER = false, APP = null, GEMT_S = null, D = null;
 
@@ -366,6 +366,14 @@ async function gemAfk(x){
   return '';
 }
 
+/* R1111: flueben «lagt ind i Dolphin» pr. banklinje × rejse */
+async function gemDolphin(x, ja){
+  const nu = new Date().toISOString();
+  const r = await db.from('dolphin_registrering').upsert({ linje_nr: x.linje_nr, ref_no: x.ref_no || '', registreret: ja, registreret_af: ja ? hvem() : null, registreret_at: ja ? nu : null, updated_at: nu }, { onConflict: 'linje_nr,ref_no' }).select('id');
+  if(r.error || !r.data || !r.data.length) return (r.error && r.error.message) || 'ingen adgang';
+  return '';
+}
+
 /* ═══ SELVE SIDEN (prototypen) — kører inde i den indre skygge-rod ═══ */
 function start(INDRE, D0, API){
 
@@ -617,7 +625,7 @@ function monOpt(v){ return '<option value="alle">Alle måneder</option>' + MON.m
 function aarListe(){ var a = {}; a[AAR] = 1; D.solgt.concat(D.vp).forEach(function(r){ a[+r.afrejse.slice(0,4)] = 1; }); return Object.keys(a).map(Number).sort(); }
 
 /* ═══ SIDER ═══ */
-var SIDER = [['overblik','Overblik'],['budget','Budget & resultat'],['saldo','Saldobalance'],['moms','Moms & bogføring'],['revisor','Rapporter til revisor'],['leverandoer','Leverandørbetalinger'],['bank','Bank & afstemning'],['kurs','Valutakurs'],['likviditet','Likviditet'],['ejere','Interne balancer'],['afklaring','Afklaring'],['mere','Flere sider']];
+var SIDER = [['overblik','Overblik'],['budget','Budget & resultat'],['saldo','Saldobalance'],['moms','Moms & bogføring'],['revisor','Rapporter til revisor'],['leverandoer','Leverandørbetalinger'],['dolphin','Dolphin'],['bank','Bank & afstemning'],['kurs','Valutakurs'],['likviditet','Likviditet'],['ejere','Interne balancer'],['afklaring','Afklaring'],['mere','Flere sider']];
 var IKON = { Dashboard:'<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>',
   Enquiries:'<path d="M3 13h5l1.5 3h5L16 13h5"/><path d="M5 5h14l2 8v6H3v-6z"/>', 'Team Maldivia':'<circle cx="9" cy="8" r="3.2"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.700 6 6"/><circle cx="17.500" cy="9" r="2.400"/><path d="M16.500 14.200c2.700.300 4.500 2.500 4.500 5.300"/>',
   Sales:'<path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/>', Knowledge:'<path d="M4 5h6a2 2 0 0 1 2 2v12a2 2 0 0 0-2-2H4z"/><path d="M20 5h-6a2 2 0 0 0-2 2v12a2 2 0 0 1 2-2h6z"/>',
@@ -1390,7 +1398,62 @@ function sRev(){
   return h + valg + '<div class="grid">' + ud + tabel + '</div>';
 }
 
-var TEGN = { overblik: sOverblik, budget: sBudget, saldo: sSaldo, moms: sMoms, revisor: sRev, leverandoer: sLev, bank: sBank, kurs: sKurs, likviditet: sLikv, ejere: sEjere, afklaring: sAfk, mere: sMere };
+/* ═══ R1111 (Wendie 11.12.2026): Dolphin — leverandørbetalinger fra kontoudtogene, der skal ligge i Dolphin ═══
+   Kilde: v_dolphin_udbetalinger (banklinjer fordelt pr. rejse, kurs = kr. ÷ fakturabeløb i valuta, status mod nyeste
+   Dolphin «Vendor Payments Made», der er indlæst i dolphin_betalingslinje). Flueben gemmes i dolphin_registrering.
+   Nye kontoudtog og nye Dolphin-rapporter slår igennem af sig selv, næste gang siden åbnes. */
+var DST = { mangler:'Mangler i Dolphin', ikke_tjekket:'Ikke tjekket endnu', fundet:'I Dolphin', kursforskel:'I Dolphin – lille kursforskel', fordelt:'I Dolphin – fordelt anderledes', afviger:'Afviger i Dolphin', ikke_fordelt:'Ikke fordelt på rejse' };
+var DFAN = [['gor','At lægge ind'],['ret','Skal rettes'],['venter','Venter på ny Dolphin-rapport'],['ok','I orden'],['alle','Alle']];
+function dHent(tving){ if((D.dol && !tving) || D.dolHenter) return; D.dolHenter = true;
+  alle('v_dolphin_udbetalinger', 'betalingsdato').then(function(x){
+    D.dol = x.slice().sort(function(a, b){ return a.betalingsdato < b.betalingsdato ? -1 : a.betalingsdato > b.betalingsdato ? 1 : (a.linje_nr - b.linje_nr) || String(a.ref_no).localeCompare(String(b.ref_no)); });
+    D.dolHenter = false; D.dolFejl = ''; if(S.p === 'dolphin') tegn(true); })
+  .catch(function(e){ D.dolHenter = false; D.dolFejl = String(e && e.message || e); if(S.p === 'dolphin') tegn(true); }); }
+function dGruppe(r){ if(r.status === 'fundet' || r.status === 'kursforskel' || r.status === 'fordelt') return 'ok'; if(r.status === 'afviger' || (r.registreret && r.status === 'mangler')) return 'ret'; if(r.registreret) return 'venter'; return 'gor'; }
+function dKurs(v){ return v == null ? '' : (+v).toLocaleString('da-DK', { minimumFractionDigits: 4, maximumFractionDigits: 4 }); }
+function dRaekker(){ var f = S.dfan || 'gor'; return (D.dol || []).filter(function(r){ return f === 'alle' || dGruppe(r) === f; }); }
+function dDolphin(r){ var g = dGruppe(r);
+  if(r.status === 'ikke_fordelt') return '<span class="pill a">Fordel banklinjen på en rejse først</span>';
+  if(r.status === 'kursforskel') return '<span class="pill g">I Dolphin ' + rDato(r.dolphin_dato) + '</span> <span class="dim">kursforskel ' + nf2(r.beloeb_dkk - r.dolphin_dkk) + ' kr. – reguleres ved årsafslutning</span>';
+  if(r.status === 'fordelt') return '<span class="pill g">I Dolphin ' + rDato(r.dolphin_dato) + '</span> <span class="dim">fordelt anderledes på rejserne – samlet beløb stemmer</span>';
+  if(g === 'ok') return '<span class="pill g">I Dolphin ' + rDato(r.dolphin_dato) + '</span>';
+  if(r.status === 'afviger') return '<span class="pill r">Dolphin ' + nf2(r.dolphin_dkk) + ' kr.</span> <span class="dim">forskel ' + nf2(r.beloeb_dkk - r.dolphin_dkk) + (r.dolphin_kurs && r.kurs && Math.abs(r.dolphin_kurs - r.kurs) >= 0.0001 ? ' · kurs ' + dKurs(r.dolphin_kurs) : '') + '</span>';
+  if(g === 'ret') return '<span class="pill r">Krydset af, men ikke fundet i Dolphin</span>';
+  if(g === 'venter') return '<span class="pill v">Lagt ind ' + (r.registreret_at ? rDato(String(r.registreret_at).slice(0, 10)) : '') + '</span>';
+  return '<span class="pill">' + (DST[r.status] || r.status) + '</span>'; }
+function dExcel(){ var X = window.XLSX; if(!X || !X.utils) return toast('Excel-biblioteket er ikke hentet. Genindlæs siden og prøv igen.');
+  var a = dRaekker(), fan = (DFAN.filter(function(f){ return f[0] === (S.dfan || 'gor'); })[0] || DFAN[0])[1];
+  var aoa = [['Betalt', 'Folder', 'Kunde', 'Leverandør', 'Kroner', 'Valuta', 'Valutabeløb', 'Kurs', 'Kursen er fra', 'Bankkonto', 'Bilag', 'Status', 'Dolphin kr.', 'Dolphin dato', 'Lagt ind i Dolphin', 'Banklinje']];
+  var tal = function(v, z){ return v == null ? null : { t: 'n', v: +v, z: z || '#,##0.00' }; }, dato = function(v){ return v ? { t: 'n', v: Math.round((Date.UTC(+v.slice(0,4), +v.slice(5,7) - 1, +v.slice(8,10)) - Date.UTC(1899, 11, 30)) / 864e5), z: 'dd-mm-yyyy' } : null; };
+  a.forEach(function(r){ aoa.push([dato(r.betalingsdato), r.ref_no || '', r.kunde || '', r.leverandoer || '', tal(r.beloeb_dkk), r.faktura_valuta || 'DKK', tal(r.faktura_beloeb), tal(r.kurs, '0.0000'), r.kurs_kilde === 'faktura' ? 'Fakturaen' : r.kurs_kilde === 'bank' ? 'Banken' : '', r.bankkonto || '', r.bilag ? String(r.bilag).split('/').pop() : '', DST[r.status] || r.status, tal(r.dolphin_dkk), dato(r.dolphin_dato), r.registreret ? 'Ja' : '', r.linje_nr]); });
+  var ws = X.utils.aoa_to_sheet(aoa); ws['!cols'] = [12, 9, 18, 30, 14, 7, 14, 9, 12, 10, 26, 22, 14, 12, 10, 9].map(function(w){ return { wch: w }; });
+  var wb = X.utils.book_new(); X.utils.book_append_sheet(wb, ws, 'Dolphin'); var navn = 'Dolphin - ' + fan + ' (Panda ' + rDato(T0) + ').xlsx';
+  try { X.writeFile(wb, navn); toast('Hentet: ' + navn); } catch(e){ toast('Filen kunne ikke dannes: ' + (e && e.message || e)); } }
+function sDolphin(){
+  dHent();
+  var h = hero('Dolphin', 'Leverandørbetalinger', 'Betalingerne fra kontoudtogene, som skal ligge i Dolphin. Sæt flueben, når en betaling er lagt ind. Når en ny Dolphin-rapport indlæses, tjekkes alle linjer igen.');
+  if(D.dolFejl) return h + '<div class="card"><p style="margin:0;color:var(--ink2)">Listen kunne ikke hentes: ' + esc(D.dolFejl) + '</p></div>';
+  if(!D.dol) return h + '<div class="card"><p style="margin:0;color:var(--ink2)">Henter betalingerne …</p></div>';
+  var alleR = D.dol, n = {}, s = {}; DFAN.forEach(function(f){ n[f[0]] = 0; s[f[0]] = 0; });
+  alleR.forEach(function(r){ var g = dGruppe(r); n[g]++; s[g] += +r.beloeb_dkk || 0; });
+  var r0 = alleR[0] || {};
+  var info = r0.dolphin_rapport ? 'Tjekket mod Dolphins «Vendor Payments Made», printet ' + rDato(r0.dolphin_rapport) + '. Betalinger efter ' + rDato(r0.dolphin_til) + ' tjekkes ved næste rapport.' : 'Der er ikke indlæst nogen Dolphin-rapport endnu.';
+  var fl = '<div class="grid g4" style="margin-bottom:16px">' + [['gor','At lægge ind','v'],['ret','Skal rettes','r'],['venter','Venter på ny rapport',''],['ok','I orden','g']].map(function(k){
+    return '<div class="card kpi" data-dfan="' + k[0] + '" style="cursor:pointer' + ((S.dfan || 'gor') === k[0] ? ';outline:2px solid var(--v,#6d5ae6)' : '') + '"><div class="l">' + k[1] + '</div><div class="v">' + n[k[0]] + '</div><div class="u">' + nf(s[k[0]]) + ' kr.</div></div>'; }).join('') + '</div>';
+  var valg = '<div style="display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;margin:0 0 12px"><span class="seg dk">' + DFAN.map(function(f){ return '<button data-dfan="' + f[0] + '" class="' + ((S.dfan || 'gor') === f[0] ? 'on' : '') + '">' + f[1] + '</button>'; }).join('') + '</span><button class="btn" data-dx="1">Excel</button><button class="btn l" data-dny="1">Hent igen</button></div>'
+    + '<p class="note" style="margin:0 0 14px">' + info + ' Kursen er kroner pr. 1 enhed af leverandørens fakturavaluta.</p>';
+  var a = dRaekker(), lim = S.dlim || 150;
+  var t = '<div class="card pad0"><div class="sc"><table><tr><th class="l">Lagt ind</th><th class="l">Betalt</th><th class="l">Folder</th><th class="l">Kunde</th><th class="l">Leverandør</th><th>Kroner</th><th class="l">Valuta</th><th>Valutabeløb</th><th>Kurs</th><th class="l">Dolphin</th></tr>'
+    + a.slice(0, lim).map(function(r){ var i = D.dol.indexOf(r), g = dGruppe(r);
+      var fb = g === 'ok' ? '<span class="dim">✓</span>' : r.status === 'ikke_fordelt' ? '' : '<input type="checkbox" data-dreg="' + i + '"' + (r.registreret ? ' checked' : '') + ' style="width:18px;height:18px;cursor:pointer">';
+      return '<tr><td class="l">' + fb + '</td><td class="l mono">' + rDato(r.betalingsdato) + '</td><td class="l mono"' + (r.ref_no ? ' data-rejse="' + esc(r.ref_no) + '" style="cursor:pointer"' : '') + '>' + esc(r.ref_no || '—') + '</td><td class="l">' + esc(r.kunde || '') + '</td>'
+        + '<td class="l" style="white-space:normal;min-width:160px">' + esc(r.leverandoer || '') + '</td><td' + (+r.beloeb_dkk < 0 ? ' class="neg"' : '') + '><b>' + nf2(r.beloeb_dkk) + '</b></td><td class="l">' + esc(r.faktura_valuta || 'DKK') + '</td>'
+        + '<td>' + (r.faktura_beloeb != null ? nf2(r.faktura_beloeb) : '') + '</td><td><b>' + dKurs(r.kurs) + '</b></td><td class="l" style="white-space:normal;min-width:180px">' + dDolphin(r) + '</td></tr>'; }).join('')
+    + (a.length ? '' : '<tr><td colspan="10" class="dim l">Ingen betalinger her.</td></tr>') + '</table></div>'
+    + (a.length > lim ? '<p class="note"><button class="btn l" data-dmere="1">Vis flere (' + (a.length - lim) + ' til)</button></p>' : '') + '</div>';
+  return h + fl + valg + '<div class="grid">' + t + '</div>';
+}
+var TEGN = { overblik: sOverblik, budget: sBudget, saldo: sSaldo, moms: sMoms, revisor: sRev, leverandoer: sLev, dolphin: sDolphin, bank: sBank, kurs: sKurs, likviditet: sLikv, ejere: sEjere, afklaring: sAfk, mere: sMere };
 function tegn(behold){ var sk = API.sk(), y = sk ? sk.scrollTop : 0; API.S = S; menu(); $('side').innerHTML = TEGN[S.p](); if(sk) sk.scrollTop = behold ? y : sk.scrollTop; }
 function go(p){ if(!TEGN[p]) p = 'overblik'; S.p = p; tegn(); var sk0 = API.sk(); if(sk0) sk0.scrollTop = 0; var t = INDRE.querySelector('#tabs .on'); if(t && t.scrollIntoView) t.scrollIntoView({ block: 'nearest', inline: 'center' }); }
 
@@ -1399,6 +1462,10 @@ INDRE.addEventListener('click', function(ev){
   e = ev.target.closest('[data-rper]'); if(e){ S.rper = e.dataset.rper; S.rdato = ''; S.rlim = 60; return tegn(true); }
   e = ev.target.closest('[data-rvis]'); if(e){ S.rvis = S.rvis === e.dataset.rvis ? '' : e.dataset.rvis; S.rlim = 60; tegn(true); var rt = $('rtabel'); if(rt && rt.scrollIntoView) rt.scrollIntoView({ block: 'start', behavior: 'smooth' }); return; }
   e = ev.target.closest('[data-rx]'); if(e) return rExcel(e.dataset.rx);
+  e = ev.target.closest('[data-dfan]'); if(e){ S.dfan = e.dataset.dfan; S.dlim = 150; return tegn(true); }
+  e = ev.target.closest('[data-dx]'); if(e) return dExcel();
+  e = ev.target.closest('[data-dny]'); if(e){ D.dol = null; dHent(true); return tegn(true); }
+  e = ev.target.closest('[data-dmere]'); if(e){ S.dlim = (S.dlim || 150) + 300; return tegn(true); }
   e = ev.target.closest('[data-rmere]'); if(e){ S.rlim = (S.rlim || 60) + 200; return tegn(true); }
   e = ev.target.closest('[data-aar]'); if(e){ S.aar = +e.dataset.aar; S.aaben = ''; return tegn(true); }
   e = ev.target.closest('[data-vis]'); if(e){ S.vis = e.dataset.vis; return tegn(true); }
@@ -1426,6 +1493,9 @@ INDRE.addEventListener('click', function(ev){
 });
 INDRE.addEventListener('change', function(ev){
   var e = ev.target;
+  if(e.dataset.dreg != null){ var x = D.dol[+e.dataset.dreg]; if(!x) return; var fr = { r: x.registreret, a: x.registreret_af, t: x.registreret_at }, ja = e.checked;
+    x.registreret = ja; x.registreret_af = ja ? hvem() : null; x.registreret_at = ja ? new Date().toISOString() : null; tegn(true);
+    return API.gemDolphin(x, ja).then(function(fejl){ if(fejl){ x.registreret = fr.r; x.registreret_af = fr.a; x.registreret_at = fr.t; tegn(true); toast('Ikke gemt: ' + fejl); } else toast(ja ? x.ref_no + ' er krydset af — den tjekkes mod næste Dolphin-rapport.' : x.ref_no + ' er sat tilbage på listen.'); }); }
   if(e.dataset.rdato != null){ if(e.value){ S.rdato = e.value; S.rlim = 60; tegn(true); } return; }
   if(e.dataset.vp != null){ S.vpst[e.dataset.vp] = e.value; toast('Status er kun markeret på din skærm — den gemmes ikke endnu.'); return tegn(true); }
   if(e.dataset.bf){ var l = D.bank.find(function(x){ return x.i === +e.dataset.i; }), bf = e.dataset.bf, foer = l[bf], ny = e.value.trim() || null; if((foer || null) === ny) return; if(bf === 'kat' && !KAT[ny]){ e.value = foer; return; } l[bf] = ny; l.ret = true; MODEL = {}; tegn(true); return API.gemLinje(l, bf, ny).then(function(fejl){ if(fejl){ l[bf] = foer; MODEL = {}; tegn(true); toast('Rettelsen blev ikke gemt: ' + fejl); } else toast('Gemt.'); }); }
@@ -1519,7 +1589,7 @@ async function aabn(){
     S: GEMT_S, idag: nu.getFullYear() + '-' + p2(nu.getMonth() + 1) + '-' + p2(nu.getDate()),
     datoTekst: UGE[nu.getDay()] + ' ' + nu.getDate() + '. ' + MND[nu.getMonth()] + ' · Økonomi',
     sk: () => ROD && ROD.querySelector('.m8html'),
-    gemLinje, gemAfk,
+    gemLinje, gemAfk, gemDolphin,
     rejse: ref => { const x = D.rejser.find(q => q.ref_no === ref); if(!x || !x.trip_id || typeof viewTrip !== 'function') return false; const id = x.trip_id; luk(); viewTrip(id); return true; }
   });
 }
