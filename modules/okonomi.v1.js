@@ -30,7 +30,7 @@
    samme måneder; den løbende måned vises som forventet. Resten af året skønnes som seneste hele måned (Wendie 06.12.2026). */
 window.PandaOkonomi = (function(){
 'use strict';
-const VERSION = 'okonomi v1.15';
+const VERSION = 'okonomi v1.16';
 const AAR = 2026;
 let VAERT = null, ROD = null, INDRE = null, OBS = null, LAESER = false, APP = null, GEMT_S = null, D = null;
 
@@ -143,6 +143,7 @@ td.neg{color:var(--bad)}td.est{font-style:italic;color:var(--warn)}
 td.wrapc{white-space:normal;min-width:240px;max-width:380px;text-align:left}
 th button{all:unset;cursor:pointer;letter-spacing:inherit}
 .note{font-size:12.5px;color:var(--ink2);margin:14px 0 0;line-height:1.55}
+.kilder{display:flex;flex-wrap:wrap;gap:6px 8px;margin:18px 0 -26px;font:500 11.5px/1.3 Inter;color:#b9b9cf}.kilder>span{border:1px solid rgba(255,255,255,.16);border-radius:999px;padding:3px 10px;white-space:nowrap}.kilder>span b{color:#fff;font-weight:600}.kilder>.lv{border-color:rgba(73,201,150,.55)}.kilder>.gl{border-color:rgba(240,170,60,.7);color:#f5d7a0}.kilder>.fx{border-color:rgba(240,90,110,.8);color:#ffc2cc}
 .lg{display:flex;gap:6px 16px;flex-wrap:wrap;font-size:12.5px;color:var(--ink2)}
 .lg i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px;vertical-align:-1px}
 .lg b{color:var(--ink);font-weight:600}
@@ -305,7 +306,7 @@ function byg(b, r, bu, a, g, ref, tr, nbl, er, live, vbp){
     erst: (er || []).map(x => ({ i: x.linje_nr, b: -(+x.beloeb_dkk || 0) })), rejserLive: !!live,
     vbp: (vbp || []).map(x => ({ i: x.linje_nr, person: x.person, andel: tal(x.andel), b: +x.beloeb_dkk || 0, gruppe: x.gruppe || '', art: x.art || '', tur: x.tur || '' })),
     emoms: P('econ_moms') || null,
-    kilder: (ref || []).map(x => ({ noegle: x.noegle, kilde: x.kilde, hentet: x.hentet_at }))
+    kilder: (ref || []).map(x => ({ noegle: x.noegle, kilde: x.kilde, hentet: x.hentet_at, pr: (x.payload && !Array.isArray(x.payload) && (x.payload.pr || x.payload.til)) || null }))
   };
 }
 /* R1089: Nationalbankens dagskurser direkte fra databasen (hentes kl. 6 og 17). null → det gamle øjebliksbillede bruges. */
@@ -329,7 +330,7 @@ async function rejserLive(){
 }
 async function hent(){
   const en = (q) => q.then(x => { if(x.error) throw new Error(x.error.message); return x.data || []; });
-  const [b, rl, bu, a, g, ref, tr, nbl, er, vbp, kg, fb] = await Promise.all([
+  const [b, rl, bu, a, g, ref, tr, nbl, er, vbp, kg, bsk, fb] = await Promise.all([
     alle('vk_bank_aar', 'linje_nr'),
     rejserLive(),
     en(db.from('vk_budget').select('*').eq('aar', AAR)),
@@ -342,10 +343,13 @@ async function hent(){
     db.from('vk_bank_person').select('linje_nr,person,andel,beloeb_dkk,gruppe,art,tur').eq('aar', AAR).order('linje_nr').then(x => x.error ? [] : (x.data || []), () => []),
     /* R1092: kortgebyr på kundebetalinger (Stripe m.fl.) — er ikke en banklinje, fordi udbyderen trækker det før udbetaling */
     db.from('payments').select('ref_no,settled_at,payment_date,merchant_fee_dkk,psp').eq('direction', 'ind').gt('merchant_fee_dkk', 0).then(x => x.error ? [] : (x.data || []), () => []),
+    /* R1112: bankens egen slutsaldo pr. konto (kontoudtog med saldo) */
+    db.from('v_bank_saldo_kontrol').select('*').then(x => x.error ? [] : (x.data || []), () => []),
     /* R1092: bevægelser til balancen — kundebetalinger, leverandørbetalinger og salgspris pr. rejse med afrejsedato */
     (async () => { try { let ud = [], fra = 0; for(;;){ const r = await db.from('v_balance_forudbetalt').select('art,dato,ref_no,afrejse,beloeb_dkk').order('dato').order('ref_no').range(fra, fra + 999); if(r.error) return []; ud = ud.concat(r.data || []); if(!r.data || r.data.length < 1000) break; fra += 1000; } return ud; } catch(_){ return []; } })()
   ]);
   D = byg(b, rl.data, bu, a, g, ref, tr, nbl, er, rl.live, vbp);
+  D.bsk = (bsk || []).map(x => ({ k: x.kode, d: x.dato, s: +x.bank_saldo, n: +x.kandidater || 1 }));
   D.forud = (fb || []).map(x => ({ a: x.art, d: x.dato, r: x.ref_no, af: x.afrejse, b: +x.beloeb_dkk || 0 }));
   D.ebal = (ref || []).filter(x => x.noegle === 'econ_balance').map(x => x.payload)[0] || null;
   D.kortgebyr = (kg || []).map(x => ({ d: x.settled_at || x.payment_date, ref: x.ref_no, b: +x.merchant_fee_dkk || 0, psp: x.psp || '' })).filter(x => x.d && String(x.d).slice(0, 4) === String(AAR));
@@ -819,8 +823,8 @@ function sBudget(){
       + pkt('±', 'r', 'Kursgevinst eller kurstab', 'Vores beregning giver +' + nf(M.kurs[9] || 0) + ' pr. 30. sep. e-conomic viser ' + nf(eKurs) + ' for samme periode. Skal afklares med Martinsen (primokursen på NOK-kontoen).', nf((M.kurs[9] || 0) - eKurs), 'forskel pr. 30. sep')
       + pkt('📅', 'a', 'Resten af året er skøn', 'Udgifter fra ' + fd(M.sidste) + ' til nytår er sat som ' + MDR[Math.max(0, L - 1)] + ' igen plus bankens kvartalsgebyrer i december (Wendie 6.12.2026). De seneste seks hele måneder har i snit kostet ' + nf(snit) + ' kr. om måneden.', nf(kS), 'skøn for udgifter')
       + pkt('$', 'a', 'Ubetalte leverandørregninger følger kursen', 'Udestående er regnet med ydelsernes kronebeløb i Panda. Én procents kursændring flytter ca. ' + nf(ude / 100) + ' kr.', nf(ude), 'udestående i alt')
-      + pkt('⇄', 'v', 'Kontant eller periodiseret', 'Udgifterne står i den måned, de er betalt: revisor ' + nf(132047) + ', Adtention ' + nf(95094) + ' og forsikringer ' + nf(57623) + ' dækker delvist andre perioder. Du afgør, hvordan det skal vises.', '', 'din afgørelse')
-      + pkt('✓', 'g', 'Det, der er på plads', 'Alle ni bankkonti stemmer med kontoudtogene. Rejseomkostningerne afviger samlet ' + nf(Math.abs(dolf)) + ' kr. fra Dolphins indkøb på ' + mio(sum(D.rejser, function(r){ return r.kob_dolphin; })) + ' kr. Driftslinjer i valuta er efterregnet med Nationalbankens kurser: forskel 1.143 kr.', '', 'afstemt')
+      + pkt('⇄', 'v', 'Kontant eller periodiseret', 'Udgifterne står i den måned, de er betalt: revisor ' + nf(udgAf('3640')) + ', Adtention ' + nf(udgAf(/adtention/i)) + ' og forsikringer ' + nf(udgAf('3650')) + ' dækker delvist andre perioder. Du afgør, hvordan det skal vises.', '', 'din afgørelse')
+      + pkt(bankKontrol().afv.length ? '!' : '✓', bankKontrol().afv.length ? 'r' : 'g', 'Det, der er på plads', bankTekst() + ' Rejseomkostningerne afviger samlet ' + nf(Math.abs(dolf)) + ' kr. fra Dolphins indkøb på ' + mio(sum(D.rejser, function(r){ return r.kob_dolphin; })) + ' kr. ' + valutaTekst(), '', bankKontrol().afv.length ? 'tjek bankkonti' : 'afstemt')
       + '</div>';
   }
   return h1 + faner + nt + '<div class="grid">' + sikker + '<div class="grid g2">' + trappe + status + '</div>' + tabel
@@ -885,7 +889,7 @@ function saldoOpsum(M){
     + '<div><div class="kpi" style="margin-bottom:8px"><div class="l">De ti konti med størst forskel · klik for posteringerne</div></div>'
     + konti.slice(0, 10).map(function(c){ return '<button class="row" data-skonto="' + c.k + '" data-hop="1" style="grid-template-columns:minmax(0,1fr) auto;padding:7px 0"><span class="a"><b style="font-size:13.5px"><span class="mono dim">' + c.k + '</span> ' + esc(knavn(c.k)) + '</b><span style="white-space:normal">Jan–mar ' + (Math.abs(c.dQ1) < 1 ? 'stemmer' : (c.dQ1 > 0 ? '+' : '−') + nf(Math.abs(c.dQ1))) + (c.nM ? ' · moms ' + nf(c.moms) : '') + (c.nV ? ' · ' + c.nV + ' kun hos os' : '') + (c.nE ? ' · ' + c.nE + ' kun i e-conomic' : '') + ' · apr–sep ' + (c.dRest > 0 ? '+' : '−') + nf(Math.abs(c.dRest)) + '</span>' + hbar(c.d9, kmx, c.d9 > 0 ? '#6C4FE0' : '#C77D0A') + '</span><span class="z">' + (c.d9 > 0 ? '+' : '−') + nf(Math.abs(c.d9)) + '<small>vores ' + nf(c.v9) + '</small></span></button>'; }).join('')
     + '</div></div>'
-    + '<p class="note">e-conomics posteringer ligger kun i Databanken til og med 31. marts. For april–september kendes kun totalen pr. konto fra saldobalancen, så de måneder kan ikke spores linje for linje endnu. Et nyt udtræk af «Posteringer» for hele året fra e-conomic løser det. Vores drift står uden den moms, vi kan trække fra (R1091, se siden Moms) — e-conomic har ' + nf(D.saldo.filter(function(x){ return x.nr === '6903'; })[0].per) + ' kr. i købsmoms jan–sep.</p></div>';
+    + '<p class="note">' + (D.epostTil && econPr() && D.epostTil >= econPr() ? 'e-conomics posteringer ligger i Panda for hele perioden til ' + fd(econPr()) + '.' : 'e-conomics posteringer ligger i Panda til og med ' + (D.epostTil ? fd(D.epostTil) : '—') + '. Efter den dato kendes kun totalen pr. konto fra saldobalancen (pr. ' + fd(econPr()) + '), så de måneder kan ikke spores linje for linje endnu. Et nyt udtræk af «Posteringer» fra e-conomic løser det.') + ' Vores drift står uden den moms, vi kan trække fra (R1091, se siden Moms) — e-conomic har ' + nf(D.saldo.filter(function(x){ return x.nr === '6903'; })[0].per) + ' kr. i købsmoms jan–sep.</p></div>';
 }
 /* ═══ BALANCE — R1092 (Wendie 08.12.2026): Pandas balanceposter holdt op mod e-conomic. Første udgave: tallene først, design senere. ═══ */
 function balPr(d){
@@ -1065,7 +1069,7 @@ function bankListe(){
 function sBank(){
   var r = bankListe(), vis = r.slice(0, S.blim), us = usikre(), konti = Array.from(new Set(D.bank.map(function(l){ return l.k; }))).sort();
   var pk = konti.map(function(k){ var a = D.bank.filter(function(l){ return l.k === k; }); return [k, a.length, sum(a, function(l){ return l.b; }), a[0].v]; });
-  return hero('Bank & afstemning', manglerBilag().length + ' posteringer mangler bilag.', calc([['Banklinjer siden 1. januar · 9 konti', nf(D.bank.length)], ['Stemmer med kontoudtogene', 'alle 9 konti'], ['Mangler bilag · hele året', nf(manglerBilag().length)], ['Uden sikker konto', nf(us.length)]]))
+  return hero('Bank & afstemning', manglerBilag().length + ' posteringer mangler bilag.', calc([['Banklinjer siden 1. januar · ' + konti.length + ' konti', nf(D.bank.length)], ['Kontrolleret mod en saldo', (function(K){ return K.tjek.length ? (K.afv.length ? K.afv.length + ' afviger' : 'stemmer') + ' · ' + K.konti.length + ' af ' + BKONTI.length + ' konti' : 'ingen saldo at tjekke mod'; })(bankKontrol())], ['Mangler bilag · hele året', nf(manglerBilag().length)], ['Uden sikker konto', nf(us.length)]]))
   + '<div class="grid">'
   + (function(){ var kr = D.bank.filter(kraeverBilag), har = kr.filter(function(l){ return l.bl; }).length, trin = [['1','Kontoudtog ind','Du lægger kontoudtog og transaktionslister i «Til T-Rex».'],['2','Linjerne matches','Hver linje kobles til rejse, leverandør eller udgift ud fra betalingskode, beløb og tidligere mønstre.'],['3','Bilaget findes','Agenten leder i Databanken og i mailen, læser fakturaen, gemmer den og omdøber den til betalingskoden.'],['4','Konteres og huskes','Konto, person og rejse sættes efter reglerne. Hver rettelse fra dig bliver til en ny regel.'],['5','Kun undtagelser til dig','Du ser kun det, der ikke går op: mangler bilag, ukendt modpart eller beløb, der ikke stemmer.']];
       return '<div class="card"><div class="ch"><span class="t">Automatisk afstemning</span><span class="s">Sådan skal det køre, når agenten har opgaven — i dag er trin 3–5 kun delvist bygget</span><span class="r"><span class="pill g">' + har + ' med bilag</span><span class="pill r">' + (kr.length - har) + ' mangler bilag</span><span class="pill a">' + us.length + ' uden sikker konto</span></span></div>'
@@ -1177,7 +1181,7 @@ function sLikv(){
   + ['USD','EUR'].map(function(c){ var a = aab.filter(function(v){ return v.val === c; }), mx = sum(a, function(v){ return v.belob; });
       return ['2026-11','2026-12','2027-01','2027-02'].map(function(mm, j){ var s = sum(a.filter(function(v){ return j === 0 ? v.forfald.slice(0,7) <= mm : v.forfald.slice(0,7) === mm; }), function(v){ return v.belob; });
         return '<div style="display:grid;grid-template-columns:90px minmax(0,1fr) 100px;gap:10px;align-items:center;padding:5px 0;font-size:13px"><span>' + c + ' · ' + MON[+mm.slice(5)-1].toLowerCase() + '</span>' + hbar(s, mx, c === 'USD' ? 'var(--vio)' : 'var(--teal)') + '<span style="text-align:right;font-weight:600">' + nf(s) + '</span></div>'; }).join(''); }).join('<div style="height:8px"></div>')
-  + '<p class="note">Revolut-kvoten (prøve til 16. dec: 2.250.000 kr. gratis veksling) og «bedste konto pr. regning» fra Liquidity-prototypen hører til her. Saldi pr. konto mangler endnu — kontoudtogene her har kun bevægelser.</p></div></div>'
+  + '<p class="note">Revolut-kvoten (prøve til 16. dec: 2.250.000 kr. gratis veksling) og «bedste konto pr. regning» fra Liquidity-prototypen hører til her. Saldo pr. konto (primo + kontoudtog) står under Rapporter til revisor › Kontoudskrifter.</p></div></div>'
   + '</div>';
 }
 
@@ -1453,8 +1457,64 @@ function sDolphin(){
     + (a.length > lim ? '<p class="note"><button class="btn l" data-dmere="1">Vis flere (' + (a.length - lim) + ' til)</button></p>' : '') + '</div>';
   return h + fl + valg + '<div class="grid">' + t + '</div>';
 }
+/* ═══ R1112 (Wendie 11.12.2026): hvor gamle er tallene? ═══
+   Øverst på hver side: hvilke kilder siden bygger på, og hvor nye de er. Live = hentes frisk fra databasen hver gang;
+   øjebliksbillede = en fil, der er indlæst i vk_reference (e-conomic, Dolphin-lister, budget, bilagsoptælling) og først ændrer sig, når der indlæses en ny.
+   Sætninger, der før var skrevet ind som faste tal, regnes nu ud: bankkontrol, driftslinjer i valuta, revisor/Adtention/forsikringer. */
+var KNAVN = { econ_saldobalance:'e-conomic saldobalance', econ_balance:'e-conomic balance', econ_moms:'e-conomic moms', econ_posteringer:'e-conomic posteringer', econ_bankposter:'e-conomic bankposter',
+  econ_kontokort_valuta:'e-conomic kontokort i valuta', solgt:'Dolphin solgte rejser', vendor_payments_due:'Dolphin Vendor Payments Due', driftsbudget:'Martinsens driftsbudget',
+  bilag_ubrugte:'Bilag i Databanken', bilag_person_mc:'Mastercard-bilag pr. person', kontonavne:'Kontoplan', nb_kurser:'Primosaldi 1. jan' };
+var KSIDE = { overblik:['bank','rejser','kurs','econ_saldobalance','solgt','driftsbudget'], budget:['bank','rejser','kurs','driftsbudget','econ_saldobalance'],
+  saldo:['bank','rejser','econ_saldobalance','econ_balance','econ_posteringer'], moms:['bank','econ_moms','econ_posteringer'], revisor:['bank','rejser','kurs','nb_kurser'],
+  leverandoer:['rejser','bank','vendor_payments_due'], dolphin:['bank','rejser','dolphin'], bank:['bank','saldo','bilag_ubrugte','bilag_person_mc','econ_bankposter','econ_posteringer'],
+  kurs:['bank','kurs','nb_kurser','econ_kontokort_valuta'], likviditet:['bank','kurs'], ejere:['bank','bilag_person_mc'], afklaring:['rejser','bank','solgt'] };
+function dagSiden(d){ return d ? Math.round((Date.parse(T0) - Date.parse(String(d).slice(0, 10))) / 864e5) : 999; }
+function econPr(){ var k = (D.kilder || []).filter(function(x){ return x.noegle === 'econ_saldobalance'; })[0]; return (k && k.pr) || (D.ebal && D.ebal.pr) || ''; }
+function bankSidst(){ var m = ''; (D.bank || []).forEach(function(l){ if(l.d > m) m = l.d; }); return m; }
+function kildeLinje(p){
+  var ks = KSIDE[p] || ['bank','rejser','kurs'].concat(Object.keys(KNAVN)), K = {}; (D.kilder || []).forEach(function(x){ K[x.noegle] = x; });
+  var ud = ks.map(function(k){
+    if(k === 'bank'){ var b = bankSidst(); return ['Kontoudtog til <b>' + rDato(b) + '</b>', dagSiden(b) > 10 ? 'gl' : 'lv']; }
+    if(k === 'rejser') return D.rejserLive ? ['Rejser og betalinger <b>live</b>', 'lv'] : ['Rejser: øjebliksbillede', 'gl'];
+    if(k === 'kurs'){ var n = nbSidste(); return [(D.nbLive ? 'Nationalbankens kurs ' : 'Kurser (øjebliksbillede) ') + '<b>' + rDato(n) + '</b>', D.nbLive && dagSiden(n) <= 5 ? 'lv' : 'gl']; }
+    if(k === 'saldo'){ var s = (D.bsk || []).reduce(function(m, x){ return x.d > m ? x.d : m; }, ''); return s ? ['Bankens saldo til <b>' + rDato(s) + '</b>', dagSiden(s) > 45 ? 'gl' : 'lv'] : null; }
+    if(k === 'dolphin'){ var r0 = (D.dol || [])[0]; return r0 && r0.dolphin_rapport ? ['Dolphin Vendor Payments Made <b>' + rDato(r0.dolphin_rapport) + '</b>', dagSiden(r0.dolphin_rapport) > 14 ? 'gl' : 'lv'] : null; }
+    var x = K[k]; if(!x) return null;
+    return [KNAVN[k] + (x.pr ? ' pr. <b>' + rDato(x.pr) + '</b> · hentet ' : ' · hentet <b>') + rDato(String(x.hentet || '').slice(0, 10)) + (x.pr ? '' : '</b>'), dagSiden(x.hentet) > 14 ? 'gl' : ''];
+  }).filter(Boolean);
+  var pr = econPr();
+  if(pr && pr.slice(5) !== '09-30' && ['overblik','saldo','moms','budget'].indexOf(p) >= 0) ud.push(['e-conomic-sammenligningen er bygget til 30. sep — tilpas den til ' + rDato(pr), 'fx']);
+  return '<div class="kilder" title="Grøn kant = opdateres af sig selv · gul = mere end to uger gammel eller ikke live">' + ud.map(function(u){ return '<span class="' + u[1] + '">' + u[0] + '</span>'; }).join('') + '</div>';
+}
+/* Bankkontrol: primo + kontoudtogets linjer holdt op mod en saldo, der kommer udefra — bankens egen saldo (kontoudtog med saldo)
+   og e-conomics balance for kronekonti. Valutakonti i e-conomic står i kroner og kan ikke holdes op mod valutasaldoen. */
+function bankKontrol(){
+  if(D._bk) return D._bk;
+  var mine = function(k, d){ return (+(D.primo || {})[k] || 0) + sum((D.bank || []).filter(function(l){ return l.k === k && l.d <= d; }), function(l){ return l.b; }); };
+  var tjek = [];
+  (D.bsk || []).forEach(function(x){ if(x.n !== 1) return; var v = mine(x.k, x.d); tjek.push({ k: x.k, kilde: 'banken', d: x.d, ref: x.s, vores: v, diff: v - x.s }); });
+  var E = D.ebal; if(E && E.konti && E.pr) BKONTI.forEach(function(a){ if(a[1] !== 'DKK' || !E.konti[a[3]]) return; var v = mine(a[0], E.pr), e = +E.konti[a[3]].ytd || 0; tjek.push({ k: a[0], kilde: 'e-conomic', d: E.pr, ref: e, vores: v, diff: v - e }); });
+  var konti = Array.from(new Set(tjek.map(function(t){ return t.k; })));
+  return (D._bk = { tjek: tjek, afv: tjek.filter(function(t){ return Math.abs(t.diff) >= 0.01; }), konti: konti, uden: BKONTI.map(function(a){ return a[0]; }).filter(function(k){ return konti.indexOf(k) < 0; }) });
+}
+function kNavn(k){ var a = BKONTI.filter(function(x){ return x[0] === k; })[0]; return a ? a[2] : k; }
+function bankTekst(){
+  var K = bankKontrol(); if(!K.tjek.length) return 'Ingen bankkonti kan kontrolleres mod en saldo endnu.';
+  var grp = function(kilde){ var a = K.tjek.filter(function(t){ return t.kilde === kilde; }); if(!a.length) return '';
+    var ds = Array.from(new Set(a.map(function(t){ return t.d; }))); return a.map(function(t){ return kNavn(t.k); }).join(', ') + ' mod ' + (kilde === 'banken' ? 'bankens saldo' : 'e-conomic') + ' ' + ds.map(fd).join('/'); };
+  var t = (K.afv.length ? K.afv.map(function(a){ return kNavn(a.k) + ' afviger ' + nf2(a.diff) + ' mod ' + a.kilde + ' ' + fd(a.d); }).join('; ') + '. ' : 'Bankkonti stemmer: ')
+    + [grp('banken'), grp('e-conomic')].filter(Boolean).join('; ') + '.';
+  return t + (K.uden.length ? ' ' + K.uden.map(kNavn).join(', ') + ' har ingen saldo at kontrollere mod.' : '');
+}
+function valutaTekst(){
+  var a = (D.bank || []).filter(function(l){ return l.kat === 'drift' && l.v && l.v !== 'DKK'; }); if(!a.length) return '';
+  var nb = a.filter(function(l){ return /^Nationalbanken/i.test(l.ks || ''); }).length, kk = a.filter(function(l){ return /kassekladde/i.test(l.ks || ''); }).length;
+  return nb + ' af ' + a.length + ' driftslinjer i valuta er omregnet med Nationalbankens kurs på dagen' + (kk ? ', ' + kk + ' har kronebeløbet fra kassekladden' : '') + (a.length - nb - kk > 0 ? ', ' + (a.length - nb - kk) + ' har bankens kronebeløb' : '') + '.';
+}
+function udgAf(m){ return -sum((D.bank || []).filter(function(l){ return typeof m === 'string' ? l.gl === m : m.test(l.t || ''); }), function(l){ return l.dkk; }); }
+
 var TEGN = { overblik: sOverblik, budget: sBudget, saldo: sSaldo, moms: sMoms, revisor: sRev, leverandoer: sLev, dolphin: sDolphin, bank: sBank, kurs: sKurs, likviditet: sLikv, ejere: sEjere, afklaring: sAfk, mere: sMere };
-function tegn(behold){ var sk = API.sk(), y = sk ? sk.scrollTop : 0; API.S = S; menu(); $('side').innerHTML = TEGN[S.p](); if(sk) sk.scrollTop = behold ? y : sk.scrollTop; }
+function tegn(behold){ var sk = API.sk(), y = sk ? sk.scrollTop : 0; API.S = S; menu(); $('side').innerHTML = kildeLinje(S.p) + TEGN[S.p](); if(sk) sk.scrollTop = behold ? y : sk.scrollTop; }
 function go(p){ if(!TEGN[p]) p = 'overblik'; S.p = p; tegn(); var sk0 = API.sk(); if(sk0) sk0.scrollTop = 0; var t = INDRE.querySelector('#tabs .on'); if(t && t.scrollIntoView) t.scrollIntoView({ block: 'nearest', inline: 'center' }); }
 
 INDRE.addEventListener('click', function(ev){
