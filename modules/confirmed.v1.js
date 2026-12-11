@@ -277,6 +277,13 @@ const STIL = `
 .pcchip.ok{background:rgba(143,224,192,.14);color:#8fe0c0}.pcchip.obs{background:rgba(232,201,138,.16);color:#e8c98a}.pcchip.rod{background:rgba(255,138,158,.16);color:#ff8a9e}
 .pcalarm{display:flex;gap:10px;align-items:center;margin:12px 0 0;padding:8px 13px;border-radius:10px;border:1px solid rgba(232,201,138,.45);background:rgba(232,201,138,.10);color:#e8c98a;font-size:12.5px;width:max-content;max-width:100%;flex-wrap:wrap}
 .pcalarm b{color:#fff;font-weight:600}.pcalarm .sep{opacity:.5}
+/* R1114: flyændringer, der ikke er bekræftet — øverst på rejsesiden */
+.pcfly{margin:12px 0 0;padding:10px 14px;border-radius:10px;border:1px solid rgba(255,138,158,.45);background:rgba(255,138,158,.09);color:#ffc2cc;font-size:12.5px;max-width:100%;line-height:1.5}
+.pcfly .pfh{color:#fff;font-weight:600}.pcfly .pfh .sep{opacity:.5;font-weight:400}
+.pcfly .pfr{display:flex;gap:8px;flex-wrap:wrap;align-items:baseline;margin-top:4px}
+.pcfly .pft{font:600 10px/1 Inter,sans-serif;letter-spacing:.08em;text-transform:uppercase;padding:3px 6px;border-radius:999px;background:rgba(255,138,158,.18);color:#ff8a9e}
+.pcfly .pft.ok{background:rgba(232,201,138,.15);color:#e8c98a}
+.pcfly s{opacity:.65}.pcfly .arr{opacity:.6}.pcfly b{color:#fff;font-weight:600}
 .rk.yd.pcaend{box-shadow:inset 3px 0 0 #ff8a9e}
 .pcaendn{color:#ff8a9e;font-size:12.5px;margin:10px 0 4px;line-height:1.45}
 .pl.pcarkiv{display:none}
@@ -386,6 +393,48 @@ function top(api){
     if(al) al.innerHTML = '◆ <b>Rate alarm</b><span class="sep">·</span>' + esc(k.top.val) + ' ' + nf4(k.top.ki) + ' <span style="opacity:.7">(locked ' + nf4(k.top.kl) + ')</span>'
       + '<span class="sep">·</span>' + esc(k.top.navn) + '<span class="sep">·</span><b>' + (k.tab >= 0 ? '+' : '−') + nfx(Math.abs(k.tab)) + ' DKK</b><span class="sep">·</span>' + esc(k.grunde[0]);
   } else if(al) al.remove();
+  try { flyAend(rl); } catch(e){ console.error('R1114', e); }
+}
+
+/* ── R1114 (Wendie 11.12.2026): «dem der ikke er bekræftet skal vi bare have listet op (og vise hvad ændringen er)
+   … øverst på rejsesiden». Åbne flyændringer (flight_changes, niveau godkend) — fra flyprislinjerne (R1099) og fra
+   rejserne fra Dolphin (edge-funktionen flyaendring-ubekraeftet). Læser kun. ── */
+const FLYAE = {};
+function flyAend(rl){
+  const R = A.ROD(), t = A.T(); if(!R || !t || !t.id) return;
+  const tid = t.id, c = FLYAE[tid];
+  if(!c || (Date.now() - c.at > 5 * 60000 && !c.henter)){
+    FLYAE[tid] = { at: Date.now(), henter: true, L: c ? c.L : null };
+    try {
+      db.from('flight_changes').select('id,pnr,art,panda,farewise,tekst,minutter,price_id').eq('trip_id', tid).eq('status', 'aaben').eq('niveau', 'godkend').order('opdaget_at')
+        .then(r => { FLYAE[tid] = { at: Date.now(), henter: false, L: (r && !r.error && r.data) || [] };
+          try { if(A.T().id === tid){ const R2 = A.ROD(); flyAend(R2 && R2.getElementById('rail')); } } catch(_){} });
+    } catch(_){ FLYAE[tid] = { at: Date.now(), henter: false, L: [] }; }
+    if(!c) return;
+  }
+  const L = (FLYAE[tid] && FLYAE[tid].L) || [];
+  let el = R.getElementById('pcFly');
+  if(!L.length){ if(el) el.remove(); return; }
+  if(!el){ const anker = R.getElementById('pcAlarm') || rl; if(!anker) return;
+    el = document.createElement('div'); el.id = 'pcFly'; el.className = 'pcfly'; anker.insertAdjacentElement('afterend', el); }
+  else { const anker = R.getElementById('pcAlarm'); if(anker && anker.nextElementSibling !== el) anker.insertAdjacentElement('afterend', el); }
+  const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  const dm = v => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(v || ''); return m ? (+m[3]) + ' ' + MON[+m[2] - 1] : ''; };
+  const hm = v => { const m = /T(\d{2}):(\d{2})/.exec(v || ''); return m ? m[1] + ':' + m[2] : ''; };
+  const gl = p => p ? [p.nr || p.flynr || '', p.fra && p.til ? p.fra + '→' + p.til : '', dm(p.dato), p.ud || ''].filter(Boolean).join(' ') : '';
+  const ny = f => f ? [(f.carrier || '') + String(f.flightNumber || '').replace(/^0+/, ''), f.from && f.to ? f.from + '→' + f.to : '', dm(f.departure), hm(f.departure) + (f.arrival ? '–' + hm(f.arrival) : '')].filter(Boolean).join(' ') : '';
+  const BEKR = ['HK', 'KK', 'RR', 'PK'];
+  const ubekr = f => { const k = String((f || {}).status || '').toUpperCase().split(/[^A-Z]+/).filter(Boolean); return !k.length || !k.every(x => BEKR.includes(x) || x.length === 1); };
+  const pnr = [...new Set(L.map(z => z.pnr).filter(Boolean))].join(', ');
+  const n = L.filter(z => ubekr(z.farewise)).length;
+  el.innerHTML = '<div class="pfh">✈ ' + (n ? (n === 1 ? 'Flight change not confirmed' : n + ' flight changes not confirmed') : 'Flight change') + (pnr ? '<span class="sep"> · </span>PNR ' + esc(pnr) : '') + '</div>'
+    + L.map(z => { const f = z.farewise || {}, u = ubekr(f), st = f.status ? ' (' + esc(f.status) + ')' : '';
+      const a = z.art === 'tilfoejet' ? '' : gl(z.panda), b = z.art === 'fjernet' ? '' : (z.art === 'status' && !z.panda ? ny(f) : z.art === 'status' ? '' : ny(f));
+      const tag = z.art === 'status' ? 'Not confirmed' : z.art === 'fjernet' ? 'Removed' : z.art === 'tilfoejet' ? 'New flight' : u ? 'New time · not confirmed' : 'New time';
+      const midt = a && b ? '<s>' + esc(a) + '</s> <span class="arr">→</span> <b>' + esc(b) + '</b>' + st
+        : a ? '<b>' + esc(a) + '</b>' + (z.art === 'status' ? ' — no longer confirmed' + st : '')
+        : b ? '<b>' + esc(b) + '</b>' + st : esc(z.tekst || '');
+      return '<div class="pfr"><span class="pft' + (u ? '' : ' ok') + '">' + tag + '</span><span>' + midt + '</span></div>'; }).join('');
 }
 
 /* ── bunden i forsidepanelet: status og knapper ── */
