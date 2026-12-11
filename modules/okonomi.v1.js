@@ -30,7 +30,7 @@
    samme måneder; den løbende måned vises som forventet. Resten af året skønnes som seneste hele måned (Wendie 06.12.2026). */
 window.PandaOkonomi = (function(){
 'use strict';
-const VERSION = 'okonomi v1.13';
+const VERSION = 'okonomi v1.14';
 const AAR = 2026;
 let VAERT = null, ROD = null, INDRE = null, OBS = null, LAESER = false, APP = null, GEMT_S = null, D = null;
 
@@ -1302,6 +1302,22 @@ var RAP = [
   { id:'forud', g:'Saldolister pr. dato', base:'kred', ark:'Forudbetalt leverandører', navn:function(pn, nn, dn){ return 'Forudbetalt til leverandører pr. ' + dn + ' (afrejse efter)'; }, rows:function(dd){ return rSaldo(dd).filter(function(o){ return o.afrejsedato && o.afrejsedato > dd && Math.abs(o.betalt_lev) >= 1; }); }, tot:function(a){ return [['Forudbetalt', rS(a,'betalt_lev')], ['Skyldig', rS(a,'skyldig_lev')]]; } },
   { id:'kforud', g:'Saldolister pr. dato', base:'kforud', ark:'Kundernes forudbetalinger', navn:function(pn, nn, dn){ return 'Kundernes forudbetalinger pr. ' + dn + ' (afrejse efter)'; }, rows:function(dd){ return rSaldo(dd).filter(function(o){ return o.afrejsedato && o.afrejsedato > dd && Math.abs(o.betalt_dkk) >= 1; }); }, tot:function(a){ return [['Indbetalt', rS(a,'betalt_dkk')]]; } }
 ];
+/* R1103 · kontoudskrifter (Susannes liste 05.02.2026: «kontoudskrifter alle konti, Excel/CSV»). Én pr. bankkonto, i kontoens valuta,
+   med løbende saldo. Primosaldo 01.01 = kontoudtogene (vk_reference nb_kurser.primo); linjerne = vk_bank_aar. Kontrolleret 11.12.2026 mod
+   saldoen på kontoudtogene (bank_transactions) for DB-DKK, DB-NOK og DB-USD pr. 31.03 og 30.06: ens på øret. */
+var BKONTI = [['DB-DKK','DKK','Danske Bank DKK','5822'],['DB-NOK','NOK','Danske Bank NOK','5823'],['DB-USD','USD','Danske Bank USD','5824'],['DB-MC','DKK','Danske Bank Mastercard','6885'],
+  ['REV-DKK','DKK','Revolut DKK','5830'],['REV-NOK','NOK','Revolut NOK','5831'],['REV-USD','USD','Revolut USD','5832'],['REV-EUR','EUR','Revolut EUR','5833'],['REV-GBP','GBP','Revolut GBP','5834']];
+RBASE.bank = { kol:[['dato','Dato','d'],['tekst','Tekst på kontoudtoget'],['beloeb','Beløb','n'],['valuta','Valuta'],['saldo','Saldo','sv'],['beloeb_dkk','Beløb (kr.)','n'],['kategori','Kategori'],['gl_konto','Konto i e-conomic'],['gl_navn','Kontonavn'],['rejser','Rejse'],['bilag','Bilag'],['linje_nr','Linje i Panda']],
+  vis:['dato','tekst','beloeb','saldo','kategori','gl_konto','rejser','bilag'] };
+function rBank(k, P){ var p = +((D.primo || {})[k[0]] || 0), L = (D.bank || []).filter(function(l){ return l.k === k[0]; }).slice().sort(function(x, y){ return x.d < y.d ? -1 : x.d > y.d ? 1 : x.i - y.i; });
+  L.forEach(function(l){ if(l.d < P[0]) p += +l.b || 0; });
+  var s = p, ud = [{ dato: P[0], tekst: 'Primosaldo', valuta: k[1], saldo: Math.round(p * 100) / 100 }];
+  L.forEach(function(l){ if(l.d < P[0] || l.d > P[1]) return; s += +l.b || 0;
+    ud.push({ dato: l.d, tekst: l.t, beloeb: l.b, valuta: l.v || k[1], saldo: Math.round(s * 100) / 100, beloeb_dkk: l.dkk, kategori: KAT[l.kat] || l.kat || '', gl_konto: l.gl || '', gl_navn: l.gl ? knavn(l.gl) : '', rejser: (l.r || []).join(', '), bilag: l.bl || '', linje_nr: l.i }); });
+  var slut = P[1] > T0 ? T0 : P[1]; ud.push({ dato: slut, tekst: 'Ultimosaldo', valuta: k[1], saldo: Math.round(s * 100) / 100 }); return ud; }
+BKONTI.forEach(function(k){ RAP.push({ id: 'bank-' + k[0], g: 'Kontoudskrifter', base: 'bank', ark: k[0], bank: k,
+  navn: function(pn){ return k[2] + ' (konto ' + k[3] + ') · ' + pn; }, rows: function(dd, P){ return rBank(k, P); },
+  tot: function(a){ var f = a[0] || {}, l = a[a.length - 1] || {}; return [['Primo ' + k[1], f.saldo || 0], ['Ultimo ' + k[1], l.saldo || 0]]; } }); });
 var RPER = [['q1','1. kvartal'],['q2','2. kvartal'],['q3','3. kvartal'],['q4','4. kvartal'],['aar','Hele ' + AAR]];
 function rKv(aar, m1, m2){ var sl = new Date(aar, m2, 0).getDate(), p2 = function(n){ return String(n).padStart(2, '0'); }; return [aar + '-' + p2(m1) + '-01', aar + '-' + p2(m2) + '-' + p2(sl)]; }
 function rSpaend(p){ var q = { q1:[1,3], q2:[4,6], q3:[7,9], q4:[10,12] }[p]; return q ? rKv(AAR, q[0], q[1]) : rKv(AAR, 1, 12); }
@@ -1309,11 +1325,11 @@ function rNaeste(p){ return p === 'q1' ? rKv(AAR, 4, 6) : p === 'q2' ? rKv(AAR, 
 function rNavn(p){ return p === 'aar' || !{ q1:1, q2:1, q3:1, q4:1 }[p] ? String(AAR) : p.slice(1) + '. kvartal ' + AAR; }
 function rNNavn(p){ return p === 'q4' ? '1. kvartal ' + (AAR + 1) : p === 'aar' || !{ q1:1, q2:1, q3:1 }[p] ? String(AAR + 1) : (+p.slice(1) + 1) + '. kvartal ' + AAR; }
 function rTitel(R){ return R.navn(rNavn(S.rper), rNNavn(S.rper), rDato(rSDato())); }
-function rRaekker(R){ if(R.rows) return D.rap ? R.rows(rSDato()) : []; var B = RBASE[R.base], P = rSpaend(S.rper), N = rNaeste(S.rper), a = (D.rap && D.rap[R.base]) || [];
+function rRaekker(R){ if(R.bank) return R.rows(null, rSpaend(S.rper)); if(R.rows) return D.rap ? R.rows(rSDato()) : []; var B = RBASE[R.base], P = rSpaend(S.rper), N = rNaeste(S.rper), a = (D.rap && D.rap[R.base]) || [];
   return a.filter(function(r){ return (!B.filter || B.filter(r)) && R.f(r, P, N); }); }
 function rDato(s){ return s ? s.slice(8,10) + '.' + s.slice(5,7) + '.' + s.slice(0,4) : ''; }
 function rCelle(r, k){ var v = r[k[0]], t = k[2];
-  if(t === 'n') return v == null ? '' : nf2(v);
+  if(t === 'n' || t === 'sv') return v == null ? '' : nf2(v);
   if(t === 'k') return v == null || +v === 1 ? '' : (+v).toLocaleString('da-DK', { maximumFractionDigits: 4 });
   if(t === 'd') return rDato(v);
   if(t === 's') return esc(RSTATUS[v] || v || '');
@@ -1327,20 +1343,20 @@ function rHent(){ if(D.rap || D.rapHenter) return; D.rapHenter = true; var n = O
 function rArk(R, a){ var X = window.XLSX, kol = RBASE[R.base].kol, aoa = [kol.map(function(k){ return k[1]; })];
   a.forEach(function(r){ aoa.push(kol.map(function(k){ var v = r[k[0]], t = k[2];
     if(v == null || v === '') return null;
-    if(t === 'n' || t === 'k') return { t: 'n', v: +v, z: t === 'n' ? '#,##0.00' : '0.0000' };
+    if(t === 'n' || t === 'k' || t === 'sv') return { t: 'n', v: +v, z: t === 'k' ? '0.0000' : '#,##0.00' };
     if(t === 'd') return { t: 'n', v: Math.round((Date.UTC(+v.slice(0,4), +v.slice(5,7) - 1, +v.slice(8,10)) - Date.UTC(1899, 11, 30)) / 864e5), z: 'dd-mm-yyyy' };
     if(t === 's') return RSTATUS[v] || v; if(t === 'r') return v === 'ind' ? 'Indbetaling' : 'Udbetaling'; if(t === 'm') return RMETODE[v] || v; if(t === 'a') return RART[v] || v;
     return String(v); })); });
-  aoa.push(kol.map(function(k, i){ if(i === 0) return 'I alt'; return k[2] === 'n' ? { t: 'n', v: Math.round(rS(a, k[0]) * 100) / 100, z: '#,##0.00' } : null; }));
+  aoa.push(kol.map(function(k, i){ if(i === 0) return R.bank ? 'Bevægelse i perioden' : 'I alt'; return k[2] === 'n' ? { t: 'n', v: Math.round(rS(a, k[0]) * 100) / 100, z: '#,##0.00' } : null; }));
   var ws = X.utils.aoa_to_sheet(aoa);
-  ws['!cols'] = kol.map(function(k){ return { wch: k[2] === 'n' ? 16 : k[2] === 'd' ? 12 : /note|tekst|bilag$/i.test(k[0]) ? 44 : Math.max(12, k[1].length + 2) }; });
+  ws['!cols'] = kol.map(function(k){ return { wch: k[2] === 'n' || k[2] === 'sv' ? 16 : k[2] === 'd' ? 12 : /note|tekst|bilag$/i.test(k[0]) ? 44 : Math.max(12, k[1].length + 2) }; });
   return ws; }
 function rExcel(id){ var X = window.XLSX; if(!X || !X.utils) return toast('Excel-biblioteket er ikke hentet. Genindlæs siden og prøv igen.');
   if(!D.rap) return toast('Rapporterne hentes stadig.');
   var per = rNavn(S.rper), sp = rSpaend(S.rper), wb = X.utils.book_new(), liste = id === 'alle' ? RAP : RAP.filter(function(R){ return R.id === id; });
   if(!liste.length) return;
-  if(id === 'alle'){ var ov = [['Rapporter til revisor · ' + per], ['Periode', rDato(sp[0]) + ' – ' + rDato(sp[1])], ['Trukket fra Panda', rDato(T0)], [], ['Rapport', 'Ark', 'Linjer', 'Nøgletal', 'Beløb (kr.)']];
-    RAP.forEach(function(R){ var a = rRaekker(R); R.tot(a).forEach(function(t, i){ ov.push([i ? '' : rTitel(R), i ? '' : R.ark, i ? null : a.length, t[0], { t: 'n', v: Math.round(t[1] * 100) / 100, z: '#,##0.00' }]); }); });
+  if(id === 'alle'){ var ov = [['Rapporter til revisor · ' + per], ['Periode', rDato(sp[0]) + ' – ' + rDato(sp[1])], ['Trukket fra Panda', rDato(T0)], [], ['Rapport', 'Ark', 'Linjer', 'Nøgletal', 'Beløb']];
+    RAP.forEach(function(R){ var a = rRaekker(R); R.tot(a).forEach(function(t, i){ ov.push([i ? '' : rTitel(R), i ? '' : R.ark, i ? null : a.length - (R.bank ? 2 : 0), t[0], { t: 'n', v: Math.round(t[1] * 100) / 100, z: '#,##0.00' }]); }); });
     var w0 = X.utils.aoa_to_sheet(ov); w0['!cols'] = [{ wch: 62 }, { wch: 26 }, { wch: 8 }, { wch: 22 }, { wch: 18 }]; X.utils.book_append_sheet(wb, w0, 'Oversigt'); }
   liste.forEach(function(R){ X.utils.book_append_sheet(wb, rArk(R, rRaekker(R)), R.ark); });
   var navn = (id === 'alle' ? 'Rapporter til revisor ' + per : rTitel(liste[0])) + ' (Panda ' + rDato(T0) + ').xlsx';
@@ -1357,19 +1373,19 @@ function sRev(){
   var grupper = [], ud = '';
   RAP.forEach(function(R){ if(grupper.indexOf(R.g) < 0) grupper.push(R.g); });
   grupper.forEach(function(g){ var L = RAP.filter(function(R){ return R.g === g; });
-    ud += '<div class="card pad0"><div class="ch"><span class="t">' + g + '</span><span class="c">' + L.length + '</span>' + (L[0].rows ? '<span class="r"><input type="date" data-rdato value="' + rSDato() + '" max="' + T0 + '" min="' + (AAR - 1) + '-12-31" style="font:inherit;padding:6px 10px;border:1px solid var(--line);border-radius:10px"></span>' : '') + '</div><div class="sc"><table>'
+    ud += '<div class="card pad0"><div class="ch"><span class="t">' + g + '</span><span class="c">' + L.length + '</span>' + (L[0].rows && !L[0].bank ? '<span class="r"><input type="date" data-rdato value="' + rSDato() + '" max="' + T0 + '" min="' + (AAR - 1) + '-12-31" style="font:inherit;padding:6px 10px;border:1px solid var(--line);border-radius:10px"></span>' : '') + '</div><div class="sc"><table>'
       + L.map(function(R){ var a = rRaekker(R), t = R.tot(a);
-        return '<tr><td class="l" style="white-space:normal;min-width:260px"><b>' + esc(rTitel(R)) + '</b></td><td class="dim" style="white-space:nowrap">' + a.length + ' linjer</td>'
-          + '<td style="white-space:nowrap">' + t.map(function(x){ return '<span class="dim">' + x[0] + '</span> <b>' + nf(x[1]) + '</b>'; }).join(' &nbsp;·&nbsp; ') + '</td>'
+        return '<tr><td class="l" style="white-space:normal;min-width:260px"><b>' + esc(rTitel(R)) + '</b></td><td class="dim" style="white-space:nowrap">' + (a.length - (R.bank ? 2 : 0)) + ' linjer</td>'
+          + '<td style="white-space:nowrap">' + t.map(function(x){ return '<span class="dim">' + x[0] + '</span> <b>' + (R.bank ? nf2(x[1]) : nf(x[1])) + '</b>'; }).join(' &nbsp;·&nbsp; ') + '</td>'
           + '<td style="white-space:nowrap"><button class="btn" data-rx="' + R.id + '">Excel</button> <button class="btn l" data-rvis="' + R.id + '">' + (S.rvis === R.id ? 'Skjul' : 'Vis') + '</button></td></tr>'; }).join('')
       + '</table></div></div>'; });
   var tabel = '', V = RAP.filter(function(R){ return R.id === S.rvis; })[0];
   if(V){ var B = RBASE[V.base], a = rRaekker(V), lim = S.rlim || 60, kol = B.kol.filter(function(k){ return B.vis.indexOf(k[0]) >= 0; });
-    tabel = '<div class="card pad0" id="rtabel"><div class="ch"><span class="t">' + esc(rTitel(V)) + '</span><span class="c">' + a.length + '</span><span class="s">Excel-filen har alle ' + B.kol.length + ' kolonner</span></div><div class="sc"><table><tr>'
-      + kol.map(function(k){ return '<th' + (k[2] === 'n' ? '' : ' class="l"') + '>' + k[1] + '</th>'; }).join('') + '</tr>'
+    tabel = '<div class="card pad0" id="rtabel"><div class="ch"><span class="t">' + esc(rTitel(V)) + '</span><span class="c">' + (a.length - (V.bank ? 2 : 0)) + '</span><span class="s">Excel-filen har alle ' + B.kol.length + ' kolonner</span></div><div class="sc"><table><tr>'
+      + kol.map(function(k){ return '<th' + (k[2] === 'n' || k[2] === 'sv' ? '' : ' class="l"') + '>' + k[1] + '</th>'; }).join('') + '</tr>'
       + a.slice(0, lim).map(function(r){ return '<tr>' + kol.map(function(k){ var ref = (k[0] === 'folder' || k[0] === 'folder_number') && r[k[0]];
-          return '<td class="' + (k[2] === 'n' ? (+r[k[0]] < -0.5 ? 'neg' : '') : 'l') + (ref ? ' mono' : '') + '"' + (ref ? ' data-rejse="' + esc(ref) + '" style="cursor:pointer"' : '') + '>' + rCelle(r, k) + '</td>'; }).join('') + '</tr>'; }).join('')
-      + (a.length ? '<tr>' + kol.map(function(k, i){ return i === 0 ? '<td class="l"><b>I alt</b></td>' : k[2] === 'n' ? '<td><b>' + nf2(rS(a, k[0])) + '</b></td>' : '<td></td>'; }).join('') + '</tr>' : '<tr><td colspan="' + kol.length + '" class="dim l">Ingen linjer i perioden.</td></tr>')
+          return '<td class="' + (k[2] === 'n' || k[2] === 'sv' ? (+r[k[0]] < -0.5 ? 'neg' : '') : 'l') + (ref ? ' mono' : '') + '"' + (ref ? ' data-rejse="' + esc(ref) + '" style="cursor:pointer"' : '') + '>' + rCelle(r, k) + '</td>'; }).join('') + '</tr>'; }).join('')
+      + (a.length ? '<tr>' + kol.map(function(k, i){ return i === 0 ? '<td class="l"><b>' + (V.bank ? 'Bevægelse i perioden' : 'I alt') + '</b></td>' : k[2] === 'n' ? '<td><b>' + nf2(rS(a, k[0])) + '</b></td>' : '<td></td>'; }).join('') + '</tr>' : '<tr><td colspan="' + kol.length + '" class="dim l">Ingen linjer i perioden.</td></tr>')
       + '</table></div>' + (a.length > lim ? '<p class="note"><button class="btn l" data-rmere="1">Vis flere (' + (a.length - lim) + ' til)</button></p>' : '') + '</div>'; }
   return h + valg + '<div class="grid">' + ud + tabel + '</div>';
 }
