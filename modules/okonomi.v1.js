@@ -30,7 +30,7 @@
    samme måneder; den løbende måned vises som forventet. Resten af året skønnes som seneste hele måned (Wendie 06.12.2026). */
 window.PandaOkonomi = (function(){
 'use strict';
-const VERSION = 'okonomi v1.17';
+const VERSION = 'okonomi v1.18';
 const AAR = 2026;
 let VAERT = null, ROD = null, INDRE = null, OBS = null, LAESER = false, APP = null, GEMT_S = null, D = null;
 
@@ -1413,7 +1413,10 @@ function dHent(tving){ if((D.dol && !tving) || D.dolHenter) return; D.dolHenter 
     D.dol = x.slice().sort(function(a, b){ return a.betalingsdato < b.betalingsdato ? -1 : a.betalingsdato > b.betalingsdato ? 1 : (a.linje_nr - b.linje_nr) || String(a.ref_no).localeCompare(String(b.ref_no)); });
     D.dolHenter = false; D.dolFejl = ''; if(S.p === 'dolphin') tegn(true); })
   .catch(function(e){ D.dolHenter = false; D.dolFejl = String(e && e.message || e); if(S.p === 'dolphin') tegn(true); }); }
-function dGruppe(r){ if(r.status === 'fundet' || r.status === 'kursforskel' || r.status === 'fordelt') return 'ok'; if(r.status === 'afviger' || (r.registreret && r.status === 'mangler')) return 'ret'; if(r.registreret) return 'venter'; return 'gor'; }
+function dGruppe(r){ if(r.status === 'fundet' || r.status === 'kursforskel' || r.status === 'fordelt') return 'ok'; if(r.status === 'afviger') return 'ret';
+  /* Wendie 12.12.2026: krydset af efter den seneste Dolphin-rapport = venter på ny rapport. Kun hvis den stadig mangler i en NYERE rapport end afkrydsningen, skal den rettes. */
+  if(r.registreret){ var reg = String(r.registreret_at || '').slice(0, 10); return (r.status === 'mangler' && r.dolphin_rapport && reg && reg < String(r.dolphin_rapport).slice(0, 10)) ? 'ret' : 'venter'; }
+  return 'gor'; }
 function dKurs(v){ return v == null ? '' : (+v).toLocaleString('da-DK', { minimumFractionDigits: 4, maximumFractionDigits: 4 }); }
 function dRaekker(){ var f = S.dfan || 'gor'; return (D.dol || []).filter(function(r){ return f === 'alle' || dGruppe(r) === f; }); }
 function dDolphin(r){ var g = dGruppe(r);
