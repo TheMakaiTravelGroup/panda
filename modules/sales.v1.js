@@ -14,7 +14,7 @@
    Wendie 20.10.2026), agent, gemte filtre og «Recent» pr. bruger (tabellen user_prefs), foldbare månedskort. */
 window.PandaSales = (function(){
 'use strict';
-const VERSION = 'sales v1';
+const VERSION = 'sales v1.1';
 
 let VAERT = null, ROD = null, OBS = null, LAESER = false;
 let TRIPS = [], T0 = '', TEAM = [];
@@ -264,6 +264,9 @@ function tegn(){
     + [['upcoming', 'Upcoming', 'vio'], ['all', 'All', 'dim'], ['done', 'Completed', 'ok'], ['canx', 'Cancelled', 'bad']].map(([k, l, c]) =>
       '<button type="button" class="s8ctl' + (S.st === k ? ' on' : '') + '" aria-pressed="' + (S.st === k) + '" data-s="st" data-k="' + k + '">' + prik(c, S.st === k) + esc(l) + '</button>').join('')
     + '</div><span class="s8sep" aria-hidden="true"></span>';
+  /* Wendie 13.12.2026: «Booked» (solgt) eller «Departure» (afrejse) skal kunne ses uden at åbne Period */
+  h += '<div class="s8seg" role="group" aria-label="Count trips by" style="align-self:center">' + [['bk', 'Booked'], ['dep', 'Departure']].map(([k, l]) =>
+    '<button type="button" class="' + (S.by === k ? 'on' : '') + '" aria-pressed="' + (S.by === k) + '" data-s="by" data-k="' + k + '">' + l + '</button>').join('') + '</div>';
   /* Period */
   h += '<div class="s8rel' + (S.open === 'period' ? ' aab' : '') + '">' + ctl('period', 'Period', pNavn + efterNavn(), S.preset !== 'all');
   if(S.open === 'period') h += '<div class="s8pop" role="dialog" aria-label="Period" style="width:380px;padding:12px"><div class="ov" style="padding:0 2px 7px">Filter on</div>'

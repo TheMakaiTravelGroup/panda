@@ -2,14 +2,14 @@
    og mulighed for at godkende den nye pris lige der.» Kortene kommer fra bilag_godkendelser (lavet af Fakturine ud fra
    leverandørens faktura/proforma). Godkend/Afvis kører bilag_godkendelse_beslut() i maldivia-core – intet ændres uden et klik. */
 window.PandaFakturine = (function(){
-  var VERSION = 'fakturine v1.1', SOLGT = null, VISALLE = false, DATA = null, HENTER = false, SIDST = 0, FEJL = {}, VALG = {};
+  var VERSION = 'fakturine v1.2', MAANED = null, SOLGT = null, VISALLE = false, DATA = null, HENTER = false, SIDST = 0, FEJL = {}, VALG = {};
   var CSS = '#fk-kort,#fk-solgt{margin:0 0 28px}#fk-kort .fkh,#fk-solgt .fkh{display:flex;align-items:baseline;gap:12px;margin-bottom:10px}#fk-kort h3,#fk-solgt h3{margin:0;font:700 18px "Inter Tight",sans-serif;color:#fff;letter-spacing:-.02em}'
     + '#fk-kort .n,#fk-solgt .n{font:800 18px "Inter Tight",sans-serif;color:#F2C46B}#fk-kort .fkr,#fk-solgt .fkr{border-top:1px solid rgba(255,255,255,.07);padding:14px 2px;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px 18px;align-items:center}'
     + '#fk-kort .fkr:first-of-type,#fk-solgt .fkr:first-of-type{border-top:0}#fk-kort b.t,#fk-solgt b.t{display:block;font:600 15px/1.3 Inter,sans-serif;color:#fff}#fk-kort .s,#fk-solgt .s{display:block;font:500 13px/1.45 Inter,sans-serif;color:#C3C3D4}'
     + '#fk-kort .v,#fk-solgt .v{font:600 13px/1.5 Inter,sans-serif;color:#E9E7FF}#fk-kort .v em{font-style:normal;color:#F2C46B}#fk-kort .v s{color:#9696AC}#fk-kort .ak,#fk-solgt .ak{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}'
     + '#fk-kort button,#fk-solgt button{height:36px;padding:0 16px;border-radius:999px;border:1px solid rgba(255,255,255,.18);background:transparent;color:#fff;font:600 13px Inter,sans-serif;cursor:pointer}'
     + '#fk-kort button.ja,#fk-solgt button.ja{background:#fff;color:#0B0B10;border-color:#fff}#fk-kort button:disabled{opacity:.5;cursor:wait}#fk-kort a,#fk-solgt a{color:#B9A8FF}#fk-kort .fejl,#fk-solgt .fejl{color:#FF8A94;font:600 12.5px Inter,sans-serif}'
-    + '#fk-solgt{margin:0 0 28px}#fk-solgt .fkr{cursor:pointer}#fk-solgt .fkr:hover{background:rgba(255,255,255,.03)}.fkchip{display:inline-flex;align-items:center;height:26px;padding:0 11px;border-radius:999px;font:700 12px Inter,sans-serif;white-space:nowrap}.fkchip.ok{background:rgba(61,220,151,.14);color:#7CF0BF}.fkchip.bad{background:rgba(255,106,120,.16);color:#FF8F99}#fk-solgt h4{margin:18px 0 4px;font:700 14px Inter,sans-serif;color:#FF8F99}#fk-solgt .mere{margin-top:10px}#fk-kort label{font:500 13px Inter,sans-serif;color:#E9E7FF;margin-right:14px;cursor:pointer}@media (max-width:760px){#fk-kort .fkr{grid-template-columns:minmax(0,1fr)}#fk-kort .ak{justify-content:flex-start}}';
+    + '#fk-solgt{margin:0 0 28px}#fk-solgt .fkr{cursor:pointer}#fk-solgt .fkr:hover{background:rgba(255,255,255,.03)}.fkchip{display:inline-flex;align-items:center;height:26px;padding:0 11px;border-radius:999px;font:700 12px Inter,sans-serif;white-space:nowrap}.fkchip.ok{background:rgba(61,220,151,.14);color:#7CF0BF}.fkchip.bad{background:rgba(255,106,120,.16);color:#FF8F99}#fk-solgt .kpi{display:flex;gap:34px;flex-wrap:wrap;margin:6px 0 14px}#fk-solgt .kpi b{display:block;font:800 34px/1.1 "Inter Tight",sans-serif;color:#fff;letter-spacing:-.04em;font-variant-numeric:tabular-nums}#fk-solgt .kpi span{font:600 11px Inter,sans-serif;letter-spacing:.1em;text-transform:uppercase;color:#A3A3BA}#fk-solgt h4{margin:18px 0 4px;font:700 14px Inter,sans-serif;color:#FF8F99}#fk-solgt .mere{margin-top:10px}#fk-kort label{font:500 13px Inter,sans-serif;color:#E9E7FF;margin-right:14px;cursor:pointer}@media (max-width:760px){#fk-kort .fkr{grid-template-columns:minmax(0,1fr)}#fk-kort .ak{justify-content:flex-start}}';
   function esc(s){ return String(s == null ? '' : s).replace(/[&<>"']/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
   function d(s){ return s ? s.slice(8,10) + '.' + s.slice(5,7) + '.' + s.slice(0,4) : '–'; }
   function n2(x){ return x == null ? '–' : (+x).toLocaleString('da-DK', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
@@ -23,19 +23,27 @@ window.PandaFakturine = (function(){
     var det = vis && m ? (r.mangler || []).slice(0, 6).map(function(x){ var h = [];
         if(x.pris) h.push('pris'); if(x.frist) h.push('frist' + (x.forslag ? ' (kontrakt siger ' + d(x.forslag) + ')' : '')); if(x.lev) h.push('leverandør');
         return '<div class="v">· ' + esc(String(x.ydelser || x.ydelse || '').slice(0, 60)) + ' – mangler ' + h.join(', ') + '</div>'; }).join('') : '';
-    return '<div class="fkr" data-fktrip="' + esc(r.trip_id) + '"><div><b class="t">' + esc(r.ref_no) + ' · ' + esc(r.kunde) + '</b><span class="s">Solgt ' + d(r.solgt) + ' · afrejse ' + d(r.departure_date) + ' · ' + r.ydelser + ' ydelser</span>' + det + '</div>'
+    return '<div class="fkr" data-fktrip="' + esc(r.trip_id) + '"><div><b class="t">' + esc(r.ref_no) + ' · ' + esc(r.kunde) + '</b><span class="s">Solgt ' + d(r.solgt) + ' · afrejse ' + d(r.departure_date) + (r.pax ? ' · ' + r.pax + ' pax' : '') + (r.salg_dkk ? ' · ' + kr(r.salg_dkk) + ' kr.' : '') + ' · ' + (r.ydelser || 0) + ' ydelser</span>' + det + '</div>'
       + '<div class="ak"><span class="fkchip ' + (m ? 'bad' : 'ok') + '">' + (m ? 'Mangler: ' + esc(mtekst(r)) : 'Ydelser, priser og frister OK') + '</span></div></div>'; }
-  function shtml(){ var t0 = new Date(Date.now() - 14 * 864e5).toISOString().slice(0, 10);
-    var nye = SOLGT.filter(function(r){ return r.solgt >= t0; }).sort(function(a, b){ return a.solgt < b.solgt ? 1 : -1; });
-    var gl = SOLGT.filter(function(r){ return r.solgt < t0 && r.har_mangler; }).sort(function(a, b){ return a.departure_date < b.departure_date ? -1 : 1; });
-    var nm = nye.filter(function(r){ return r.har_mangler; }).length;
-    var h = '<div class="fkh"><h3>Nye solgte rejser</h3><span class="n">' + nye.length + '</span><span class="s" style="margin-left:auto">Solgt de sidste 14 dage' + (nm ? ' · <b style="color:#FF8F99">' + nm + ' mangler ydelser, priser eller frister</b>' : '') + '</span></div>'
-      + (nye.length ? nye.map(function(r){ return srow(r, true); }).join('') : '<div class="s">Ingen nye solgte rejser.</div>');
+  var MDR = ['januar','februar','marts','april','maj','juni','juli','august','september','oktober','november','december'];
+  function kr(x){ return Math.round(+x || 0).toLocaleString('da-DK'); }
+  function shtml(){ var nu = new Date(), m0 = nu.getFullYear() + '-' + ('0' + (nu.getMonth() + 1)).slice(-2) + '-01';
+    var ff = new Date(nu.getFullYear(), nu.getMonth() - 1, 1), f0 = ff.getFullYear() + '-' + ('0' + (ff.getMonth() + 1)).slice(-2) + '-01', fdag = nu.getDate();
+    var mm = (MAANED || []).filter(function(r){ return r.solgt >= m0; }).sort(function(a, b){ return a.solgt < b.solgt ? 1 : a.solgt > b.solgt ? -1 : (a.ref_no < b.ref_no ? 1 : -1); });
+    var fm = (MAANED || []).filter(function(r){ return r.solgt >= f0 && r.solgt < m0; });
+    var fmTil = fm.filter(function(r){ return +r.solgt.slice(8, 10) <= fdag; });
+    var sum = function(a, k){ return a.reduce(function(s, r){ return s + (+r[k] || 0); }, 0); };
+    var nm = mm.filter(function(r){ return r.har_mangler; }).length, t0 = new Date(Date.now() - 14 * 864e5).toISOString().slice(0, 10);
+    var h = '<div class="fkh"><h3>Solgt i ' + MDR[nu.getMonth()] + '</h3><span class="s" style="margin-left:auto">' + MDR[ff.getMonth()] + ' til samme dato: ' + fmTil.length + ' rejser · ' + kr(sum(fmTil, 'salg_dkk')) + ' kr. · hele ' + MDR[ff.getMonth()] + ': ' + fm.length + ' rejser · ' + kr(sum(fm, 'salg_dkk')) + ' kr.</span></div>'
+      + '<div class="kpi"><div><b>' + mm.length + '</b><span>Rejser</span></div><div><b>' + sum(mm, 'pax') + '</b><span>Rejsende</span></div><div><b>' + kr(sum(mm, 'salg_dkk')) + ' kr.</b><span>Solgt for</span></div>'
+      + (nm ? '<div><b style="color:#FF8F99">' + nm + '</b><span>Mangler ydelser, priser eller frister</span></div>' : '') + '</div>'
+      + (mm.length ? mm.map(function(r){ return srow(r, true); }).join('') : '<div class="s">Ingen solgte rejser endnu i ' + MDR[nu.getMonth()] + '.</div>');
+    var gl = (SOLGT || []).filter(function(r){ return r.solgt < m0 && r.har_mangler; }).sort(function(a, b){ return a.departure_date < b.departure_date ? -1 : 1; });
     if(gl.length) h += '<h4>Ældre solgte rejser med mangler (' + gl.length + ')</h4>' + (VISALLE ? gl : gl.slice(0, 5)).map(function(r){ return srow(r, VISALLE); }).join('')
       + (gl.length > 5 ? '<div class="mere"><button data-fkalle="1">' + (VISALLE ? 'Vis færre' : 'Vis alle ' + gl.length) + '</button></div>' : '');
     return h; }
   function hentSolgt(){ if(typeof db === 'undefined') return;
-    db.from('v_solgte_mangler').select('*').then(function(r){ SOLGT = r.error ? [] : (r.data || []); SSIDST = Date.now(); tegn(); }, function(){ SSIDST = Date.now(); }); }
+    Promise.all([db.from('v_solgte_mangler').select('*'), db.from('v_solgt_maaned').select('*')]).then(function(x){ SOLGT = x[0].error ? [] : (x[0].data || []); MAANED = x[1].error ? [] : (x[1].data || []); SSIDST = Date.now(); tegn(); }, function(){ SSIDST = Date.now(); }); }
   var SSIDST = 0;
   function hent(){ if(HENTER || typeof db === 'undefined') return; HENTER = true;
     db.from('bilag_godkendelser').select('*').eq('status', 'afventer').order('created_at').then(function(r){ HENTER = false; SIDST = Date.now();
@@ -60,7 +68,7 @@ window.PandaFakturine = (function(){
   function html(){ return '<div class="fkh"><h3>Leverandørbilag</h3><span class="n">' + DATA.length + '</span><span class="s" style="margin-left:auto">Fakturine · priser og frister fra fakturaer og proformaer</span></div>' + DATA.map(raekke).join(''); }
   function vaert(){ var v = document.getElementById('pd-vaert'); return v && window.__view === 'dash' ? v.querySelector('.main .wrap') : null; }
   function tegnSolgt(w){ var k = document.getElementById('fk-solgt');
-    if(!w || !SOLGT || !SOLGT.length){ if(k) k.remove(); return; }
+    if(!w || !SOLGT || !MAANED){ if(k) k.remove(); return; }
     if(!k || k.parentNode !== w){ if(k) k.remove(); k = document.createElement('section'); k.id = 'fk-solgt'; k.className = 'surf';
       var top = w.querySelector('.top'); if(top && top.nextSibling) w.insertBefore(k, top.nextSibling); else w.insertBefore(k, w.firstChild); }
     var h = shtml(); if(k.__h !== h){ k.innerHTML = h; k.__h = h; } }
