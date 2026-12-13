@@ -2,7 +2,7 @@
    og mulighed for at godkende den nye pris lige der.» Kortene kommer fra bilag_godkendelser (lavet af Fakturine ud fra
    leverandørens faktura/proforma). Godkend/Afvis kører bilag_godkendelse_beslut() i maldivia-core – intet ændres uden et klik. */
 window.PandaFakturine = (function(){
-  var VERSION = 'fakturine v1.2', MAANED = null, SOLGT = null, VISALLE = false, DATA = null, HENTER = false, SIDST = 0, FEJL = {}, VALG = {};
+  var VERSION = 'fakturine v1.3', MAANED = null, SOLGT = null, VISALLE = false, DATA = null, HENTER = false, SIDST = 0, FEJL = {}, VALG = {};
   var CSS = '#fk-kort,#fk-solgt{margin:0 0 28px}#fk-kort .fkh,#fk-solgt .fkh{display:flex;align-items:baseline;gap:12px;margin-bottom:10px}#fk-kort h3,#fk-solgt h3{margin:0;font:700 18px "Inter Tight",sans-serif;color:#fff;letter-spacing:-.02em}'
     + '#fk-kort .n,#fk-solgt .n{font:800 18px "Inter Tight",sans-serif;color:#F2C46B}#fk-kort .fkr,#fk-solgt .fkr{border-top:1px solid rgba(255,255,255,.07);padding:14px 2px;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px 18px;align-items:center}'
     + '#fk-kort .fkr:first-of-type,#fk-solgt .fkr:first-of-type{border-top:0}#fk-kort b.t,#fk-solgt b.t{display:block;font:600 15px/1.3 Inter,sans-serif;color:#fff}#fk-kort .s,#fk-solgt .s{display:block;font:500 13px/1.45 Inter,sans-serif;color:#C3C3D4}'
@@ -66,32 +66,38 @@ window.PandaFakturine = (function(){
     return '<div class="fkr"><div><b class="t">' + esc(titel) + '</b><span class="s">' + esc(g.leverandoer || '') + ' · ' + esc(g.forklaring || '') + link + '</span>'
       + lin.map(function(x){ return '<div class="v">' + x + '</div>'; }).join('') + (FEJL[g.id] ? '<div class="fejl">' + esc(FEJL[g.id]) + '</div>' : '') + '</div><div class="ak">' + knap + '</div></div>'; }
   function html(){ return '<div class="fkh"><h3>Leverandørbilag</h3><span class="n">' + DATA.length + '</span><span class="s" style="margin-left:auto">Fakturine · priser og frister fra fakturaer og proformaer</span></div>' + DATA.map(raekke).join(''); }
-  function vaert(){ var v = document.getElementById('pd-vaert'); return v && window.__view === 'dash' ? v.querySelector('.main .wrap') : null; }
-  function tegnSolgt(w){ var k = document.getElementById('fk-solgt');
+  /* Dashboardet tegnes i en shadow root (#pd-vaert) – kortene, CSS og klik skal derind. */
+  function rod(){ var v = document.getElementById('pd-vaert'); return v ? (v.shadowRoot || v) : null; }
+  function q(id){ var R = rod(); return R ? (R.getElementById ? R.getElementById(id) : R.querySelector('#' + id)) : null; }
+  function klar(R){ if(!R || R.__fk) return; R.__fk = 1;
+    var st = document.createElement('style'); st.textContent = CSS; (R.appendChild ? R : document.head).appendChild(st);
+    R.addEventListener('click', klik); R.addEventListener('change', skift); }
+  function vaert(){ var R = rod(); if(!R || window.__view !== 'dash') return null; klar(R); return R.querySelector('.main .wrap'); }
+  function foerste(w){ return w.querySelector(':scope > .scene') || null; }
+  function tegnSolgt(w){ var k = q('fk-solgt');
     if(!w || !SOLGT || !MAANED){ if(k) k.remove(); return; }
     if(!k || k.parentNode !== w){ if(k) k.remove(); k = document.createElement('section'); k.id = 'fk-solgt'; k.className = 'surf';
-      var top = w.querySelector('.top'); if(top && top.nextSibling) w.insertBefore(k, top.nextSibling); else w.insertBefore(k, w.firstChild); }
+      w.insertBefore(k, foerste(w)); }
     var h = shtml(); if(k.__h !== h){ k.innerHTML = h; k.__h = h; } }
-  function tegn(){ var w = vaert(), k = document.getElementById('fk-kort'); tegnSolgt(w);
+  function tegn(){ var w = vaert(), k = q('fk-kort'); tegnSolgt(w);
     if(!w || !DATA || !DATA.length){ if(k) k.remove(); return; }
-    var ss = document.getElementById('fk-solgt'); if(ss && k && k.parentNode === w && k.previousElementSibling !== ss && ss.parentNode === w) w.insertBefore(k, ss.nextSibling);
+    var ss = q('fk-solgt'); if(ss && k && k.parentNode === w && k.previousElementSibling !== ss && ss.parentNode === w) w.insertBefore(k, ss.nextSibling);
     if(!k || k.parentNode !== w){ if(k) k.remove(); k = document.createElement('section'); k.id = 'fk-kort'; k.className = 'surf';
-      var ss = document.getElementById('fk-solgt'), top = w.querySelector('.top'), ef = ss && ss.parentNode === w ? ss : top;
-      if(ef && ef.nextSibling) w.insertBefore(k, ef.nextSibling); else w.insertBefore(k, w.firstChild); }
+      var ss = q('fk-solgt'); w.insertBefore(k, ss && ss.parentNode === w ? ss.nextSibling : foerste(w)); }
     var h = html(); if(k.__h !== h){ k.innerHTML = h; k.__h = h; } }
   async function beslut(id, ja, knap){
     var g = (DATA || []).filter(function(x){ return x.id === id; })[0]; if(!g) return;
     var frist = (g.frist_faktura && g.frist_kontrakt && g.frist_faktura !== g.frist_kontrakt) ? (VALG[id] || g.frist_faktura) : null;
     knap.closest('.ak').querySelectorAll('button').forEach(function(b){ b.disabled = true; });
     var r = await db.rpc('bilag_godkendelse_beslut', { p_id: id, p_godkend: ja, p_frist: frist });
-    if(r.error){ FEJL[id] = r.error.message; knap.closest('.ak').querySelectorAll('button').forEach(function(b){ b.disabled = false; }); var k = document.getElementById('fk-kort'); if(k) k.__h = ''; tegn(); return; }
+    if(r.error){ FEJL[id] = r.error.message; knap.closest('.ak').querySelectorAll('button').forEach(function(b){ b.disabled = false; }); var k = q('fk-kort'); if(k) k.__h = ''; tegn(); return; }
     delete FEJL[id]; DATA = DATA.filter(function(x){ return x.id !== id; }); tegn(); }
+  function klik(ev){ var t = ev.target; if(!t || !t.closest) return;
+    var b = t.closest('#fk-kort [data-fkb]'); if(b){ ev.preventDefault(); ev.stopPropagation(); beslut(b.dataset.fkb, b.dataset.ja === '1', b); return; }
+    var a = t.closest('#fk-solgt [data-fkalle]'); if(a){ ev.preventDefault(); ev.stopPropagation(); VISALLE = !VISALLE; var k = q('fk-solgt'); if(k) k.__h = ''; tegn(); return; }
+    var r = t.closest('#fk-solgt [data-fktrip]'); if(r && typeof viewTrip === 'function'){ ev.preventDefault(); ev.stopPropagation(); viewTrip(r.dataset.fktrip); } }
+  function skift(ev){ var r = ev.target && ev.target.closest && ev.target.closest('#fk-kort [data-fkv]'); if(r) VALG[r.dataset.fkv] = r.value; }
   function init(){
-    var st = document.createElement('style'); st.textContent = CSS; document.head.appendChild(st);
-    document.addEventListener('click', function(ev){ var b = ev.target.closest && ev.target.closest('#fk-kort [data-fkb]'); if(b){ ev.preventDefault(); beslut(b.dataset.fkb, b.dataset.ja === '1', b); } });
-    document.addEventListener('change', function(ev){ var r = ev.target.closest && ev.target.closest('#fk-kort [data-fkv]'); if(r) VALG[r.dataset.fkv] = r.value; });
-    document.addEventListener('click', function(ev){ var a = ev.target.closest && ev.target.closest('#fk-solgt [data-fkalle]'); if(a){ ev.preventDefault(); VISALLE = !VISALLE; tegn(); return; }
-      var r = ev.target.closest && ev.target.closest('#fk-solgt [data-fktrip]'); if(r && typeof viewTrip === 'function'){ ev.preventDefault(); viewTrip(r.dataset.fktrip); } });
     setInterval(function(){ if(window.__view !== 'dash') return; if(!DATA || Date.now() - SIDST > 120000) hent(); if(!SOLGT || Date.now() - SSIDST > 120000) hentSolgt(); tegn(); }, 1500);
   }
   if(document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
