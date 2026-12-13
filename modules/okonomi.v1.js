@@ -30,7 +30,7 @@
    samme måneder; den løbende måned vises som forventet. Resten af året skønnes som seneste hele måned (Wendie 06.12.2026). */
 window.PandaOkonomi = (function(){
 'use strict';
-const VERSION = 'okonomi v1.18';
+const VERSION = 'okonomi v1.19';
 const AAR = 2026;
 let VAERT = null, ROD = null, INDRE = null, OBS = null, LAESER = false, APP = null, GEMT_S = null, D = null;
 
@@ -629,7 +629,7 @@ function monOpt(v){ return '<option value="alle">Alle måneder</option>' + MON.m
 function aarListe(){ var a = {}; a[AAR] = 1; D.solgt.concat(D.vp).forEach(function(r){ a[+r.afrejse.slice(0,4)] = 1; }); return Object.keys(a).map(Number).sort(); }
 
 /* ═══ SIDER ═══ */
-var SIDER = [['overblik','Overblik'],['budget','Budget & resultat'],['saldo','Saldobalance'],['moms','Moms & bogføring'],['revisor','Rapporter til revisor'],['leverandoer','Leverandørbetalinger'],['dolphin','Dolphin'],['bank','Bank & afstemning'],['kurs','Valutakurs'],['likviditet','Likviditet'],['ejere','Interne balancer'],['afklaring','Afklaring'],['mere','Flere sider']];
+var SIDER = [['overblik','Overblik'],['budget','Budget & resultat'],['saldo','Saldobalance'],['moms','Moms & bogføring'],['revisor','Rapporter til revisor'],['leverandoer','Leverandørbetalinger'],['betingelser','Betalingsbetingelser'],['dolphin','Dolphin'],['bank','Bank & afstemning'],['kurs','Valutakurs'],['likviditet','Likviditet'],['ejere','Interne balancer'],['afklaring','Afklaring'],['mere','Flere sider']];
 var IKON = { Dashboard:'<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>',
   Enquiries:'<path d="M3 13h5l1.5 3h5L16 13h5"/><path d="M5 5h14l2 8v6H3v-6z"/>', 'Team Maldivia':'<circle cx="9" cy="8" r="3.2"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.700 6 6"/><circle cx="17.500" cy="9" r="2.400"/><path d="M16.500 14.200c2.700.300 4.500 2.500 4.500 5.300"/>',
   Sales:'<path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/>', Knowledge:'<path d="M4 5h6a2 2 0 0 1 2 2v12a2 2 0 0 0-2-2H4z"/><path d="M20 5h-6a2 2 0 0 0-2 2v12a2 2 0 0 1 2-2h6z"/>',
@@ -1469,7 +1469,7 @@ var KNAVN = { econ_saldobalance:'e-conomic saldobalance', econ_balance:'e-conomi
   bilag_ubrugte:'Bilag i Databanken', bilag_person_mc:'Mastercard-bilag pr. person', kontonavne:'Kontoplan', nb_kurser:'Primosaldi 1. jan' };
 var KSIDE = { overblik:['bank','rejser','kurs','econ_saldobalance','solgt','driftsbudget'], budget:['bank','rejser','kurs','driftsbudget','econ_saldobalance'],
   saldo:['bank','rejser','econ_saldobalance','econ_balance','econ_posteringer'], moms:['bank','econ_moms','econ_posteringer'], revisor:['bank','rejser','kurs','nb_kurser'],
-  leverandoer:['rejser','bank','vendor_payments_due'], dolphin:['bank','rejser','dolphin'], bank:['bank','saldo','bilag_ubrugte','bilag_person_mc','econ_bankposter','econ_posteringer'],
+  leverandoer:['rejser','bank','vendor_payments_due'], betingelser:['rejser'], dolphin:['bank','rejser','dolphin'], bank:['bank','saldo','bilag_ubrugte','bilag_person_mc','econ_bankposter','econ_posteringer'],
   kurs:['bank','kurs','nb_kurser','econ_kontokort_valuta'], likviditet:['bank','kurs'], ejere:['bank','bilag_person_mc'], afklaring:['rejser','bank','solgt'] };
 function dagSiden(d){ return d ? Math.round((Date.parse(T0) - Date.parse(String(d).slice(0, 10))) / 864e5) : 999; }
 function econPr(){ var k = (D.kilder || []).filter(function(x){ return x.noegle === 'econ_saldobalance'; })[0]; return (k && k.pr) || (D.ebal && D.ebal.pr) || ''; }
@@ -1516,7 +1516,66 @@ function valutaTekst(){
 }
 function udgAf(m){ return -sum((D.bank || []).filter(function(l){ return typeof m === 'string' ? l.gl === m : m.test(l.t || ''); }), function(l){ return l.dkk; }); }
 
-var TEGN = { overblik: sOverblik, budget: sBudget, saldo: sSaldo, moms: sMoms, revisor: sRev, leverandoer: sLev, dolphin: sDolphin, bank: sBank, kurs: sKurs, likviditet: sLikv, ejere: sEjere, afklaring: sAfk, mere: sMere };
+/* ═══ Fakturine (Wendie 13.12.2026): Betalingsbetingelser — hver leverandørs betingelser ét sted.
+   Kilde: v_leverandoer_betingelser (leverandører med kommende ydelser, gammel tekst og leverandoer_betingelser).
+   Fakturine og kontrakt_frist() regner fristen ud herfra, når fakturaen ikke selv har en frist. Rettelser logges i audit_log. ═══ */
+var BREGEL = [['dage_foer_ankomst','dage før ankomst'],['dage_efter_faktura','dage efter faktura'],['dage_efter_ophold','dage efter opholdet'],['ved_booking','ved booking'],['efter_faktura_uden_dage','fakturaens egen frist'],['ukendt','ukendt']];
+function bRegel(b){ var r = (BREGEL.filter(function(x){ return x[0] === b.regel; })[0] || [b.regel, b.regel])[1];
+  var t = (b.dage != null && /^dage/.test(b.regel) ? b.dage + ' ' : '') + r;
+  (b.saerperioder || []).forEach(function(s){ t += '<br><small class="dim">' + rDato(s.fra) + '–' + rDato(s.til) + ': ' + (s.dage != null ? s.dage + ' dage' : '') + '</small>'; });
+  return t; }
+function bHent(tving){ if((D.bet && !tving) || D.betHenter) return; D.betHenter = true;
+  db.from('v_leverandoer_betingelser').select('*').order('navn').then(function(r){ D.betHenter = false;
+    if(r.error){ D.betFejl = r.error.message; } else { D.bet = r.data || []; D.betFejl = ''; } if(S.p === 'betingelser') tegn(true); }); }
+function bFelt(n, l, v, t){ return '<label style="display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--ink2)">' + l
+  + (t === 'area' ? '<textarea data-bf="' + n + '" rows="3" style="font:inherit;padding:6px 8px;border-radius:8px">' + esc(v || '') + '</textarea>'
+    : t === 'regel' ? '<select data-bf="' + n + '" style="font:inherit;padding:6px 8px;border-radius:8px">' + BREGEL.map(function(x){ return '<option value="' + x[0] + '"' + (x[0] === v ? ' selected' : '') + '>' + x[1] + '</option>'; }).join('') + '</select>'
+    : '<input data-bf="' + n + '" type="' + (t || 'text') + '" value="' + esc(v == null ? '' : v) + '" style="font:inherit;padding:6px 8px;border-radius:8px">') + '</label>'; }
+function bForm(l, b){ b = b || { regel: 'dage_foer_ankomst', saerperioder: [] };
+  var sp = (b.saerperioder || []).map(function(s){ return rDato(s.fra) + '-' + rDato(s.til) + ' ' + (s.dage != null ? s.dage : ''); }).join('\n');
+  return '<tr><td colspan="6" class="l" style="white-space:normal"><div data-bform="' + esc(l.supplier_id) + '" data-bid="' + esc(b.id || '') + '" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:10px;padding:8px 0">'
+    + bFelt('kontrakt','Kontrakt', b.kontrakt) + bFelt('gyldig_fra','Gyldig fra', b.gyldig_fra, 'date') + bFelt('gyldig_til','Gyldig til', b.gyldig_til, 'date')
+    + bFelt('regel','Regel', b.regel, 'regel') + bFelt('dage','Dage', b.dage, 'number') + bFelt('valuta','Valuta', b.valuta)
+    + bFelt('saerperioder','Særperioder (én pr. linje: 26.12.2026-04.01.2027 60)', sp, 'area') + bFelt('betalingsmaade','Betaling til', b.betalingsmaade, 'area')
+    + bFelt('afbestilling','Afbestilling', b.afbestilling, 'area') + bFelt('tekst','Kontraktens ord', b.tekst, 'area') + bFelt('kilde_fil','Kontrakten i Databanken (sti/link)', b.kilde_fil) + bFelt('note','Note', b.note, 'area')
+    + '<div style="display:flex;gap:8px;align-items:flex-end"><button class="btn" data-bgem="1">Gem</button><button class="btn l" data-bluk="1">Fortryd</button><span data-bmsg class="dim"></span></div></div></td></tr>'; }
+function sBet(){
+  var h = hero('Finance', 'Betalingsbetingelser', 'Hver leverandørs betalingsbetingelser fra kontrakten. Fakturine bruger dem til at regne fristen ud, når fakturaen ikke selv har en. Står fakturaen og kontrakten forskelligt, får du begge på dashboardet og vælger.');
+  bHent();
+  if(D.betFejl) return h + '<div class="card"><p style="margin:0;color:var(--ink2)">Listen kunne ikke hentes: ' + esc(D.betFejl) + '</p></div>';
+  if(!D.bet) return h + '<div class="card"><p style="margin:0;color:var(--ink2)">Henter betingelserne …</p></div>';
+  var a = D.bet.slice(), mangler = a.filter(function(l){ return !(l.betingelser || []).length && l.aktive_ydelser > 0; });
+  var gammel = function(b){ return b.gyldig_til && b.gyldig_til < T0; };
+  var udl = a.filter(function(l){ return (l.betingelser || []).length && (l.betingelser || []).every(gammel) && l.aktive_ydelser > 0; });
+  a.sort(function(x, y){ var mx = !(x.betingelser || []).length ? 0 : 1, my = !(y.betingelser || []).length ? 0 : 1; return (mx - my) || (y.aktive_ydelser - x.aktive_ydelser) || String(x.navn).localeCompare(String(y.navn)); });
+  var kpi = '<div class="grid g4" style="margin-bottom:16px">' + [['Leverandører', a.length, ''], ['Mangler betingelser', mangler.length, 'r'], ['Kun udløbne kontrakter', udl.length, ''], ['Ydelser uden frist', a.reduce(function(s, l){ return s + (+l.uden_frist || 0); }, 0), '']].map(function(k){
+    return '<div class="card kpi"><div class="l">' + k[0] + '</div><div class="v">' + k[1] + '</div></div>'; }).join('') + '</div>';
+  var t = '<div class="card pad0"><div class="sc"><table><tr><th class="l">Leverandør</th><th>Kommende ydelser</th><th class="l">Næste ankomst</th><th class="l">Betaling</th><th class="l">Kontrakt og kilde</th><th class="l"></th></tr>'
+    + a.map(function(l){ var bs = l.betingelser || [], aaben = S.bres === l.supplier_id;
+      var bet = bs.length ? bs.map(function(b){ return '<div style="margin-bottom:6px' + (gammel(b) ? ';opacity:.5' : '') + '">' + bRegel(b) + '</div>'; }).join('') : '<span style="color:var(--r,#c2653f)">Mangler</span>' + (l.gammel_tekst ? '<br><small class="dim">' + esc(l.gammel_tekst) + '</small>' : '');
+      var kil = bs.map(function(b){ return '<div style="margin-bottom:6px' + (gammel(b) ? ';opacity:.5' : '') + '"><b>' + esc(b.kontrakt || '') + '</b>' + (b.gyldig_fra || b.gyldig_til ? ' <small class="dim">' + rDato(b.gyldig_fra) + '–' + rDato(b.gyldig_til) + (gammel(b) ? ' (udløbet)' : '') + '</small>' : '')
+          + (b.note ? '<br><small class="dim">' + esc(b.note) + '</small>' : '') + (b.kilde_fil ? '<br><small>' + (/^https:/.test(b.kilde_fil) ? '<a href="' + esc(b.kilde_fil) + '" target="_blank" rel="noopener">Kontrakten</a>' : esc(b.kilde_fil)) + '</small>' : '')
+          + '<br><small class="dim">Tjekket ' + rDato(b.sidst_tjekket) + (b.tjekket_af ? ' · ' + esc(b.tjekket_af) : '') + '</small> <button class="btn l" style="padding:0 8px;height:24px;font-size:11px" data-bret="' + esc(l.supplier_id) + '|' + esc(b.id) + '">Ret</button></div>'; }).join('');
+      var row = '<tr><td class="l" style="white-space:normal;min-width:170px"><b>' + esc(l.navn) + '</b><br><small class="dim">' + esc(l.type || '') + '</small></td><td>' + (l.aktive_ydelser || '') + (l.uden_frist ? '<br><small class="dim">' + l.uden_frist + ' uden frist</small>' : '') + '</td><td class="l mono">' + rDato(l.naeste_ankomst) + '</td>'
+        + '<td class="l" style="white-space:normal;min-width:180px">' + bet + '</td><td class="l" style="white-space:normal;min-width:240px">' + kil + '</td><td class="l"><button class="btn l" data-bny="' + esc(l.supplier_id) + '">' + (bs.length ? 'Tilføj' : 'Udfyld') + '</button></td></tr>';
+      if(aaben) row += bForm(l, bs.filter(function(b){ return b.id === S.bbid; })[0]);
+      return row; }).join('') + '</table></div></div>';
+  return h + kpi + '<p class="note" style="margin:0 0 14px">Rækker uden betingelser står øverst. Gråt = kontrakten er udløbet. Ved flere gyldige kontrakter bruger Fakturine den strengeste frist.</p><div class="grid">' + t + '</div>';
+}
+function bLaes(el){ var o = {}; el.querySelectorAll('[data-bf]').forEach(function(f){ o[f.dataset.bf] = f.value.trim(); });
+  var sp = []; (o.saerperioder || '').split('\n').forEach(function(l){ var m = l.match(/(\d{1,2})\.(\d{1,2})\.(\d{4})\s*-\s*(\d{1,2})\.(\d{1,2})\.(\d{4})\s+(\d+)/);
+    if(m) sp.push({ fra: m[3] + '-' + ('0' + m[2]).slice(-2) + '-' + ('0' + m[1]).slice(-2), til: m[6] + '-' + ('0' + m[5]).slice(-2) + '-' + ('0' + m[4]).slice(-2), dage: +m[7] }); else if(l.trim()) throw new Error('Særperiode kan ikke læses: ' + l); });
+  return { kontrakt: o.kontrakt || null, gyldig_fra: o.gyldig_fra || null, gyldig_til: o.gyldig_til || null, regel: o.regel, dage: o.dage === '' ? null : +o.dage, saerperioder: sp,
+    valuta: o.valuta || null, betalingsmaade: o.betalingsmaade || null, afbestilling: o.afbestilling || null, tekst: o.tekst || null, kilde_fil: o.kilde_fil || null, note: o.note || null,
+    sidst_tjekket: T0, tjekket_af: window.MYEMAIL || null, updated_at: new Date().toISOString() }; }
+async function bGem(el){ var msg = el.querySelector('[data-bmsg]'); try {
+    var r = bLaes(el); if(/^dage/.test(r.regel) && r.dage == null) throw new Error('Skriv antal dage.');
+    var q = el.dataset.bid ? db.from('leverandoer_betingelser').update(r).eq('id', el.dataset.bid) : db.from('leverandoer_betingelser').insert(Object.assign({ supplier_id: el.dataset.bform }, r));
+    var x = await q.select('id'); if(x.error) throw new Error(x.error.message); if(!x.data || !x.data.length) throw new Error('Intet blev gemt.');
+    S.bres = ''; S.bbid = ''; D.bet = null; bHent(true);
+  } catch(e){ if(msg){ msg.textContent = String(e.message || e); msg.style.color = 'var(--r,#c2653f)'; } } }
+
+var TEGN = { overblik: sOverblik, budget: sBudget, saldo: sSaldo, moms: sMoms, revisor: sRev, leverandoer: sLev, betingelser: sBet, dolphin: sDolphin, bank: sBank, kurs: sKurs, likviditet: sLikv, ejere: sEjere, afklaring: sAfk, mere: sMere };
 function tegn(behold){ var sk = API.sk(), y = sk ? sk.scrollTop : 0; API.S = S; menu(); $('side').innerHTML = kildeLinje(S.p) + TEGN[S.p](); if(sk) sk.scrollTop = behold ? y : sk.scrollTop; }
 function go(p){ if(!TEGN[p]) p = 'overblik'; S.p = p; tegn(); var sk0 = API.sk(); if(sk0) sk0.scrollTop = 0; var t = INDRE.querySelector('#tabs .on'); if(t && t.scrollIntoView) t.scrollIntoView({ block: 'nearest', inline: 'center' }); }
 
@@ -1528,6 +1587,10 @@ INDRE.addEventListener('click', function(ev){
   e = ev.target.closest('[data-dfan]'); if(e){ S.dfan = e.dataset.dfan; S.dlim = 150; return tegn(true); }
   e = ev.target.closest('[data-dx]'); if(e) return dExcel();
   e = ev.target.closest('[data-dny]'); if(e){ D.dol = null; dHent(true); return tegn(true); }
+  e = ev.target.closest('[data-bny]'); if(e){ S.bres = e.dataset.bny; S.bbid = ''; return tegn(true); }
+  e = ev.target.closest('[data-bret]'); if(e){ var bp = e.dataset.bret.split('|'); S.bres = bp[0]; S.bbid = bp[1]; return tegn(true); }
+  e = ev.target.closest('[data-bluk]'); if(e){ S.bres = ''; S.bbid = ''; return tegn(true); }
+  e = ev.target.closest('[data-bgem]'); if(e){ return bGem(e.closest('[data-bform]')); }
   e = ev.target.closest('[data-dmere]'); if(e){ S.dlim = (S.dlim || 150) + 300; return tegn(true); }
   e = ev.target.closest('[data-rmere]'); if(e){ S.rlim = (S.rlim || 60) + 200; return tegn(true); }
   e = ev.target.closest('[data-aar]'); if(e){ S.aar = +e.dataset.aar; S.aaben = ''; return tegn(true); }
