@@ -2,8 +2,8 @@
    og mulighed for at godkende den nye pris lige der.» Kortene kommer fra bilag_godkendelser (lavet af Fakturine ud fra
    leverandørens faktura/proforma). Godkend/Afvis kører bilag_godkendelse_beslut() i maldivia-core – intet ændres uden et klik. */
 window.PandaFakturine = (function(){
-  var VERSION = 'fakturine v1.3', MAANED = null, SOLGT = null, VISALLE = false, DATA = null, HENTER = false, SIDST = 0, FEJL = {}, VALG = {};
-  var CSS = '#fk-kort,#fk-solgt{margin:0 0 28px}#fk-kort .fkh,#fk-solgt .fkh{display:flex;align-items:baseline;gap:12px;margin-bottom:10px}#fk-kort h3,#fk-solgt h3{margin:0;font:700 18px "Inter Tight",sans-serif;color:#fff;letter-spacing:-.02em}'
+  var VERSION = 'fakturine v1.4', MAANED = null, SOLGT = null, VISALLE = false, DATA = null, HENTER = false, SIDST = 0, FEJL = {}, VALG = {};
+  var CSS = '#fk-top:has(> .wrap:empty){display:none}#fk-kort,#fk-solgt{margin:0 0 28px}#fk-kort .fkh,#fk-solgt .fkh{display:flex;align-items:baseline;gap:12px;margin-bottom:10px}#fk-kort h3,#fk-solgt h3{margin:0;font:700 18px "Inter Tight",sans-serif;color:#fff;letter-spacing:-.02em}'
     + '#fk-kort .n,#fk-solgt .n{font:800 18px "Inter Tight",sans-serif;color:#F2C46B}#fk-kort .fkr,#fk-solgt .fkr{border-top:1px solid rgba(255,255,255,.07);padding:14px 2px;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px 18px;align-items:center}'
     + '#fk-kort .fkr:first-of-type,#fk-solgt .fkr:first-of-type{border-top:0}#fk-kort b.t,#fk-solgt b.t{display:block;font:600 15px/1.3 Inter,sans-serif;color:#fff}#fk-kort .s,#fk-solgt .s{display:block;font:500 13px/1.45 Inter,sans-serif;color:#C3C3D4}'
     + '#fk-kort .v,#fk-solgt .v{font:600 13px/1.5 Inter,sans-serif;color:#E9E7FF}#fk-kort .v em{font-style:normal;color:#F2C46B}#fk-kort .v s{color:#9696AC}#fk-kort .ak,#fk-solgt .ak{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}'
@@ -72,8 +72,15 @@ window.PandaFakturine = (function(){
   function klar(R){ if(!R || R.__fk) return; R.__fk = 1;
     var st = document.createElement('style'); st.textContent = CSS; (R.appendChild ? R : document.head).appendChild(st);
     R.addEventListener('click', klik); R.addEventListener('change', skift); }
-  function vaert(){ var R = rod(); if(!R || window.__view !== 'dash') return null; klar(R); return R.querySelector('.main .wrap'); }
-  function foerste(w){ return w.querySelector(':scope > .scene') || null; }
+  /* v1.4 (14.12.2026): dashboardet er en virtuel DOM, som tegner .wrap om ved hver scroll – kortene blev overskrevet.
+     Derfor ligger de nu i deres egen beholder øverst i #pdscroll, uden for motorens tegning, med samme bredde som dashboardet. */
+  function vaert(){ var R = rod(); if(!R || window.__view !== 'dash') return null; klar(R);
+    var sc = R.getElementById ? R.getElementById('pdscroll') : R.querySelector('#pdscroll'); if(!sc) return null;
+    var b = R.getElementById ? R.getElementById('fk-top') : R.querySelector('#fk-top');
+    if(!b){ b = document.createElement('div'); b.id = 'fk-top'; b.className = 'main'; b.style.paddingBottom = '0'; b.innerHTML = '<div class="wrap"></div>'; }
+    if(b.parentNode !== sc || sc.firstChild !== b) sc.insertBefore(b, sc.firstChild);
+    return b.firstChild; }
+  function foerste(w){ return w.firstChild; }
   function tegnSolgt(w){ var k = q('fk-solgt');
     if(!w || !SOLGT || !MAANED){ if(k) k.remove(); return; }
     if(!k || k.parentNode !== w){ if(k) k.remove(); k = document.createElement('section'); k.id = 'fk-solgt'; k.className = 'surf';
