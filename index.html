@@ -13636,8 +13636,15 @@ function rpFwPlan(p, e, tilbage){
   /* rejsen på planlinjens dato; ellers efter rækkefølgen (udrejse = første, hjemrejse = sidste) */
   let V = dag ? U.filter(u => u.seg[0].departure.slice(0, 10) === dag) : [];
   if(!V.length){ const u = tilbage ? U[U.length - 1] : (U[p.vej || 0] || null); if(!u) return null; V = U.filter(x => x.seg[0].departure === u.seg[0].departure); }
+  const nr = s => String(s.carrier || '') + String(+s.flightNumber || s.flightNumber || '');   /* EK0154 → EK154 */
+  /* flere bookinger samme dag (fx MN1734: Qatar til Theodor, Emirates til resten): planlinjens PNR eller flynumre afgør, hvilken der vises */
+  if(V.length > 1){ const t = (String(p.sub || '') + ' ' + String(p.titel || '')).toUpperCase(), tk = t.replace(/\s+/g, '');
+    let m = V.filter(u => t.includes(u.r.pnr));
+    if(!m.length) m = V.filter(u => u.seg.some(s => tk.includes(nr(s))));
+    if(m.length) V = m; }
+  const sig = u => u.seg.map(s => nr(s) + s.departure).join('|');
+  V = V.filter(u => sig(u) === sig(V[0]));   /* samme flyvninger på flere PNR'er (grupper) = én flyplan med alle PNR'erne */
   const g0 = V[0], S = g0.seg, R = RSx();
-  const nr = s => String(s.carrier || '') + String(s.flightNumber || '');
   const selsk = [...new Set(S.map(s => { try { return (R.selskabAf ? R.selskabAf(nr(s)) : '') || s.carrier; } catch(_){ return s.carrier; } }).filter(Boolean))].join(' · ');
   const tot = S.reduce((a, s, k) => a + rpFwMin(s.duration) + (k && s.connectionFromPrev ? +s.connectionFromPrev.minutes || 0 : 0), 0);
   const pnr = [...new Set(V.map(x => x.r.pnr))], udst = V.every(x => x.r.issued === true);
