@@ -13624,11 +13624,17 @@ const rpFwMin = d => { const m = /^(\d+):(\d+)/.exec(String(d || '')); return m 
 /* PNR'ens segmenter delt i rejser: en ny rejse starter, hvor der ingen forbindelse er til det forrige fly */
 function rpFwVeje(){
   const F = RP.fw[T().id], U = [];
+  const AFL = /^(UN|HX|XX|NO|UC)$/;   /* aflyst af flyselskabet: vises ikke som ben, kun i status */
+  const gapM = (a, b) => (Date.parse(b.departure) - Date.parse(a.arrival)) / 6e4;
   ((F && F.rows) || []).forEach(r => { let cur = null;
-    r.segments.forEach((s, k) => { if(!s || !s.departure) return;
-      if(!cur || !s.connectionFromPrev){ cur = {r, seg: []}; U.push(cur); }
+    r.segments.forEach((s, k) => { if(!s || !s.departure || !/^(19|20)\d{2}-/.test(s.departure)) return;
+      if(AFL.test(String(s.status || ''))){ if(cur) (cur.afl = cur.afl || []).push(s); return; }
+      const sidst = cur && cur.seg[cur.seg.length - 1];
+      /* ny rejse, hvor der ingen forbindelse er — men et erstatningsfly fra samme lufthavn inden for et døgn hører med (MD2109: QR161 UN → QR159 TK) */
+      const fortsat = sidst && (s.connectionFromPrev || (sidst.to === s.from && gapM(sidst, s) >= 0 && gapM(sidst, s) < 24 * 60));
+      if(!fortsat){ cur = {r, seg: []}; U.push(cur); }
       cur.seg.push(s); }); });
-  return U.sort((a, b) => a.seg[0].departure < b.seg[0].departure ? -1 : 1);
+  return U.filter(u => u.seg.length).sort((a, b) => a.seg[0].departure < b.seg[0].departure ? -1 : 1);
 }
 function rpFwPlan(p, e, tilbage){
   const U = rpFwVeje(); if(!U.length) return null;
@@ -13646,16 +13652,16 @@ function rpFwPlan(p, e, tilbage){
   V = V.filter(u => sig(u) === sig(V[0]));   /* samme flyvninger på flere PNR'er (grupper) = én flyplan med alle PNR'erne */
   const g0 = V[0], S = g0.seg, R = RSx();
   const selsk = [...new Set(S.map(s => { try { return (R.selskabAf ? R.selskabAf(nr(s)) : '') || s.carrier; } catch(_){ return s.carrier; } }).filter(Boolean))].join(' · ');
-  const tot = S.reduce((a, s, k) => a + rpFwMin(s.duration) + (k && s.connectionFromPrev ? +s.connectionFromPrev.minutes || 0 : 0), 0);
+  const tot = S.reduce((a, s, k) => a + rpFwMin(s.duration) + (k ? (s.connectionFromPrev ? +s.connectionFromPrev.minutes || 0 : Math.max(0, (Date.parse(s.departure) - Date.parse(S[k - 1].arrival)) / 6e4)) : 0), 0);
   const pnr = [...new Set(V.map(x => x.r.pnr))], udst = V.every(x => x.r.issued === true);
-  const ikkeHK = S.filter(s => s.status && s.status !== 'HK').map(s => flyNrV(nr(s)) + ' ' + s.status + (s.status === 'TK' ? ' (new time, not accepted yet)' : s.status === 'UN' ? ' (cancelled by the airline)' : ''));
+  const ikkeHK = S.concat(g0.afl || []).filter(s => s.status && s.status !== 'HK').map(s => flyNrV(nr(s)) + ' ' + s.status + (s.status === 'TK' ? ' (new time, not accepted yet)' : s.status === 'UN' ? ' (cancelled by the airline)' : ''));
   const meta = [['Selskab', selsk || '—'], ['Booking-ref.', pnr.join(' · ')], ['Billetter', udst ? 'udstedt' : 'ikke udstedt']];
   if(ikkeHK.length) meta.push(['Status', ikkeHK.join(', ')]);
   const hent = V.map(x => x.r.hentet_at).filter(Boolean).sort().pop();
   return {fly: [{retning: tilbage ? 'Hjemrejse' : 'Udrejse', total: tot ? varigE(tot) : '',
       legs: S.map(s => ({ud: String(s.departure).slice(11, 16), an: String(s.arrival || '').slice(11, 16), fra: s.from, til: s.to, nr: nr(s),
         plus: s.arrival && String(s.arrival).slice(0, 10) > String(s.departure).slice(0, 10)})),
-      stop: S.slice(1).map(s => ({by: (s.connectionFromPrev || {}).atAirport || s.from, tid: varigE(+(s.connectionFromPrev || {}).minutes || 0)}))}],
+      stop: S.slice(1).map((s, k) => ({by: (s.connectionFromPrev || {}).atAirport || s.from, tid: varigE(s.connectionFromPrev ? +s.connectionFromPrev.minutes || 0 : (Date.parse(s.departure) - Date.parse(S[k].arrival)) / 6e4)}))}],
     meta, note: 'Fetched live from Farewise (PNR ' + pnr.join(' · ') + ')' + (hent ? ', last checked ' + new Date(hent).toLocaleString('da-DK', {day:'2-digit', month:'2-digit', hour:'2-digit', minute:'2-digit'}) : '') + '. There is no price line with the flights — the plan follows the booking itself.'};
 }
 
