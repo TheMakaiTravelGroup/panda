@@ -13268,6 +13268,12 @@ function rpFlyLinje(e){ const V = rpValgte(e); return (V.find(x => (x.l.segmente
 function rpFly(p, e){
   const {l, i} = rpFlyLinje(e), R = RSx(), V = l ? flyVeje(l) : [], v = V.length ? (V[p.vej || 0] || null) : null;
   const tilbage = (p.vej || 0) > 0 && (p.vej || 0) === Math.max(...(R.PLAN || []).filter(x => x.elId === e.id).map(x => x.vej || 0));
+  /* R1125 (Wendie 15.12.2026): flyet har ingen prislinje med segmenter (Dolphin-rejserne) → flyplanen hentes live fra Farewise-PNR'en */
+  if(!l || !V.length){ const pf = rpFwPlan(p, e, tilbage);
+    if(pf){ const g = pf.fly[0], L = g.legs, M = rpMeta(pf);
+      return {navn: byEn(L[0].fra) + ' → ' + byEn(L[L.length - 1].til),
+        under: [M.Airline, (g.stop || []).length ? 'via ' + g.stop.map(x => byEn(x.by)).join(', ') : 'direct', g.total ? g.total + ' in total' : ''].filter(Boolean).join(' · '),
+        v: null, l, i, gl: true, pf}; } }
   if((!l || !V.length) && Array.isArray(p.fly) && p.fly.length){
     /* tilbuddets flyplan på planlinjen (D1-060) — den ældre form uden segmenter på prislinjen */
     const g = p.fly[0], L = g.legs || [], M = rpMeta(p);
@@ -13293,7 +13299,7 @@ function rpFakta(e, l){ const f = flyFakta(e, l); if(!f.kab){ const m = /(Premiu
 const rpTt = t => String(t || '').replace(/(\d+)\s*t\b/g, '$1 h');
 const RP_META = {'Selskab':'Airline','Klasse':'Class','Rute':'Route','Flynumre':'Flight numbers','Booking-ref.':'Booking ref.','Billetter':'Tickets'};
 function rpMeta(p){ const o = {}; (Array.isArray(p.meta) ? p.meta : []).forEach(([k, v]) => { o[RP_META[k] || k] = v === 'ikke udstedt' ? 'not issued' : v === 'udstedt' ? 'issued' : v; }); return o; }
-function rpGlFlyBlok(p){
+function rpGlFlyBlok(p, note){
   const M = rpMeta(p), RET = {Udrejse:'Outbound', Hjemrejse:'Return'};
   return '<div class="fb"><div class="fb-top">' + Object.keys(M).map(k => '<span' + (M[k] === 'not issued' || M[k] === '—' ? ' class="ikke"' : '') + '>' + esc(k === 'Airline' ? M[k] : k + ': ' + M[k]) + '</span>').join('') + '</div>'
     + (p.fly || []).map(g => { const L = g.legs || [];
@@ -13301,7 +13307,7 @@ function rpGlFlyBlok(p){
         + L.map((b, j) => '<div class="fb-ben"><div class="fb-tid"><b>' + esc(klPkt(b.ud) || '—') + '</b><span>' + esc(b.fra || '') + '</span></div><div class="fb-streg"><i></i></div>'
           + '<div class="fb-tid hoej"><b>' + esc(klPkt(b.an) || '—') + (b.plus ? '<sup>+1</sup>' : '') + '</b><span>' + esc(b.til || '') + '</span></div><div class="fb-info"><b>' + esc(flyNrV(b.nr || '') || '') + '</b><span></span></div></div>'
           + (j < L.length - 1 && (g.stop || [])[j] ? '<div class="fb-mellem"><span>Change in ' + esc(byEn(g.stop[j].by)) + ' · ' + esc(rpTt(g.stop[j].tid)) + '</span></div>' : '')).join('') + '</div>'; }).join('')
-    + '<p class="fb-note">The flight plan from the offer. Add the ticket on the price line under Services on the trip, and it takes over.</p></div>';
+    + '<p class="fb-note">' + esc(note || 'The flight plan from the offer. Add the ticket on the price line under Services on the trip, and it takes over.') + '</p></div>';
 }
 
 /* selskabet på etapen: flyvningens eget nummer (MK 046 = Air Mauritius), ellers linjens selskab */
@@ -13321,7 +13327,7 @@ function rpVejPax(e, v){
 /* kolonnen til højre på flylinjen: flyselskabet (Wendie 04.10.2026: «vis flyselskabet») — leverandøren står på prislinjen */
 function rpFlyLev(e, f, p){
   if(f.v) return rpSelskab(e, f.l, f.v);
-  if(f.gl) return rpMeta(p).Airline || '';
+  if(f.gl) return rpMeta(f.pf || p).Airline || '';
   return f.l ? (RSx().linjeSelskab ? (RSx().linjeSelskab(e, f.l) || '') : '') : '';
 }
 /* bookingreferencerne på en etape: de valgte billetter, der har flyvningerne (prototypens vejPnr) */
@@ -13334,7 +13340,7 @@ function rpVejPnr(e, v){
 }
 /* den foldede flylinje: nøgletallene, etapen, sæderne og de rejsende — kan ikke rettes her */
 function rpFlyBlok(e, f, p){
-  if(f.gl) return rpGlFlyBlok(p);
+  if(f.gl) return f.pf ? rpGlFlyBlok(f.pf, f.pf.note) : rpGlFlyBlok(p);
   if(f.ingen){
     const l = f.l || {}, fk = f.l ? rpFakta(e, l) : {n:0, kab:''}, nb = typeof billedListe === 'function' ? billedListe(l).length : 0;
     return '<div class="fb fb-ingen"><div class="fb-dag">Flight plan for the selected price</div><p>There is no flight plan for this price. We know '
@@ -13412,7 +13418,7 @@ function rpRaekker(){
       const f = rpFly(p, e);
       if(f.v){ const b = f.v.ben[f.v.ben.length - 1] || {}, ad = b.ankomstDato || (b.plus && b.dato ? rpPlusDag(b.dato, +b.plus || 1) : b.dato);
         if(ad && b.an){ const k = rpKl(b.an); if(!RP_LAND[ad] || k > RP_LAND[ad]) RP_LAND[ad] = k; } }
-      ud.push({iso: p.fra, tid: f.v && f.v.ben[0] ? rpKl(f.v.ben[0].ud) : f.gl && ((p.fly[0] || {}).legs || [])[0] ? rpKl(p.fly[0].legs[0].ud) : rpTid(p), art, navn: f.navn, under: f.under, fejl: f.fejl, lev: rpFlyLev(e, f, p), lev2: rpLev(e), e, key: pkey, fly: f, p, kilde: rpKilde(e)});
+      ud.push({iso: p.fra, tid: f.v && f.v.ben[0] ? rpKl(f.v.ben[0].ud) : f.gl && (((f.pf || p).fly[0] || {}).legs || [])[0] ? rpKl((f.pf || p).fly[0].legs[0].ud) : rpTid(p), art, navn: f.navn, under: f.under, fejl: f.fejl, lev: rpFlyLev(e, f, p), lev2: rpLev(e), e, key: pkey, fly: f, p, kilde: rpKilde(e)});
       return;
     }
     if(art === 'hotel'){
@@ -13601,6 +13607,51 @@ function rpHentSidst(){
   }).catch(() => {});
 }
 
+/* ══ R1125 · FLYPLANEN FRA FAREWISE (Wendie 15.12.2026: «der mangler en række flyplaner i panda … hvordan fikser vi det» — «ja») ══
+   Dolphin-rejsernes fly har ingen prislinje, så boksen «Flight plan for the selected price» var tom, selv om farewise-hent
+   allerede har PNR'en med alle flyvninger (farewise_pnr.trip_ids). Nu vises PNR'ens rejser i stedet — live, 4 gange i døgnet. */
+RP.fw = {};
+function rpHentFw(){
+  const id = T().id; if(!id || RP.fw[id]) return;
+  RP.fw[id] = {rows: []};
+  Promise.resolve(db.from('farewise_pnr').select('pnr,ok,issued,hentet_at,segments:pnr_data->segments').contains('trip_ids', [id])).then(r => {
+    const rows = r && !r.error ? (r.data || []).filter(x => x.ok && Array.isArray(x.segments) && x.segments.length) : [];
+    RP.fw[id] = {rows};
+    if(rows.length && T().id === id){ try { tegnKortHoveder(); } catch(_){} const f = ROD && ROD.getElementById('planFod'); if(f) KROP.plan(true); }
+  }).catch(() => {});
+}
+const rpFwMin = d => { const m = /^(\d+):(\d+)/.exec(String(d || '')); return m ? (+m[1]) * 60 + (+m[2]) : 0; };
+/* PNR'ens segmenter delt i rejser: en ny rejse starter, hvor der ingen forbindelse er til det forrige fly */
+function rpFwVeje(){
+  const F = RP.fw[T().id], U = [];
+  ((F && F.rows) || []).forEach(r => { let cur = null;
+    r.segments.forEach((s, k) => { if(!s || !s.departure) return;
+      if(!cur || !s.connectionFromPrev){ cur = {r, seg: []}; U.push(cur); }
+      cur.seg.push(s); }); });
+  return U.sort((a, b) => a.seg[0].departure < b.seg[0].departure ? -1 : 1);
+}
+function rpFwPlan(p, e, tilbage){
+  const U = rpFwVeje(); if(!U.length) return null;
+  const dag = String(p.fra || '').slice(0, 10);
+  /* rejsen på planlinjens dato; ellers efter rækkefølgen (udrejse = første, hjemrejse = sidste) */
+  let V = dag ? U.filter(u => u.seg[0].departure.slice(0, 10) === dag) : [];
+  if(!V.length){ const u = tilbage ? U[U.length - 1] : (U[p.vej || 0] || null); if(!u) return null; V = U.filter(x => x.seg[0].departure === u.seg[0].departure); }
+  const g0 = V[0], S = g0.seg, R = RSx();
+  const nr = s => String(s.carrier || '') + String(s.flightNumber || '');
+  const selsk = [...new Set(S.map(s => { try { return (R.selskabAf ? R.selskabAf(nr(s)) : '') || s.carrier; } catch(_){ return s.carrier; } }).filter(Boolean))].join(' · ');
+  const tot = S.reduce((a, s, k) => a + rpFwMin(s.duration) + (k && s.connectionFromPrev ? +s.connectionFromPrev.minutes || 0 : 0), 0);
+  const pnr = [...new Set(V.map(x => x.r.pnr))], udst = V.every(x => x.r.issued === true);
+  const ikkeHK = S.filter(s => s.status && s.status !== 'HK').map(s => flyNrV(nr(s)) + ' ' + s.status + (s.status === 'TK' ? ' (new time, not accepted yet)' : s.status === 'UN' ? ' (cancelled by the airline)' : ''));
+  const meta = [['Selskab', selsk || '—'], ['Booking-ref.', pnr.join(' · ')], ['Billetter', udst ? 'udstedt' : 'ikke udstedt']];
+  if(ikkeHK.length) meta.push(['Status', ikkeHK.join(', ')]);
+  const hent = V.map(x => x.r.hentet_at).filter(Boolean).sort().pop();
+  return {fly: [{retning: tilbage ? 'Hjemrejse' : 'Udrejse', total: tot ? varigE(tot) : '',
+      legs: S.map(s => ({ud: String(s.departure).slice(11, 16), an: String(s.arrival || '').slice(11, 16), fra: s.from, til: s.to, nr: nr(s),
+        plus: s.arrival && String(s.arrival).slice(0, 10) > String(s.departure).slice(0, 10)})),
+      stop: S.slice(1).map(s => ({by: (s.connectionFromPrev || {}).atAirport || s.from, tid: varigE(+(s.connectionFromPrev || {}).minutes || 0)}))}],
+    meta, note: 'Fetched live from Farewise (PNR ' + pnr.join(' · ') + ')' + (hent ? ', last checked ' + new Date(hent).toLocaleString('da-DK', {day:'2-digit', month:'2-digit', hour:'2-digit', minute:'2-digit'}) : '') + '. There is no price line with the flights — the plan follows the booking itself.'};
+}
+
 /* ══ DE ANDRE YDELSER FOLDET UD (Wendie 04.10.2026: «ligesom med flyene … villatype, antal nætter og antal personer») ══
    Et resumé af prislinjen — det, der står oppe i ydelsen, samlet. Priser vises aldrig i rejseplanen. */
 function rpPaxTekst(l){
@@ -13674,7 +13725,7 @@ KORT.plan = function(){
 KROP.plan = function(tving){
   const ind = $('i-plan'); if(!ind) return;
   if(RP.hentet !== T().id || RP.rod !== ROD){ RP.hentet = T().id; RP.rod = ROD; RP.aab = {}; }   /* R686: alt foldet ind, når rejsen åbnes */
-  rpHentSidst();
+  rpHentSidst(); rpHentFw();
   if(!tving && fokusVagt(ind, () => KROP.plan())) return;
   let h = '<p class="note" style="margin:11px 0 4px"><b>The trip itself, day by day.</b> The plan follows from the services — dates are edited on the service, and the plan follows.</p>';
   const dage = rpDage();
