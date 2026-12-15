@@ -46,7 +46,7 @@ window.PandaFakturine = (function(){
       if(mmM.length) h += '<h4>Solgt i ' + MDR[nu.getMonth()] + ' med mangler (' + mmM.length + ')</h4>' + mmM.map(function(r){ return srow(r, true); }).join('');
       if(gl.length) h += '<h4>Ældre solgte rejser med mangler (' + gl.length + ')</h4>' + gl.map(function(r){ return srow(r, true); }).join(''); }
     return h; }
-  function hentSolgt(){ if(typeof db === 'undefined') return;
+  function hentSolgt(){ return; /* R1126 (Wendie 15.12.2026): «Solgt i måneden» er flyttet ind i dashboardet (dashboard.v1.js) – boksen tegnes ikke længere her */ if(typeof db === 'undefined') return;
     Promise.all([db.from('v_solgte_mangler').select('*'), db.from('v_solgt_maaned').select('*'), db.from('v_salg_sammenligning').select('*')]).then(function(x){ SOLGT = x[0].error ? [] : (x[0].data || []); MAANED = x[1].error ? [] : (x[1].data || []); SAML = x[2].error ? null : ((x[2].data || [])[0] || null); SSIDST = Date.now(); tegn(); }, function(){ SSIDST = Date.now(); }); }
   var SSIDST = 0;
   function hent(){ if(HENTER || typeof db === 'undefined') return; HENTER = true;
