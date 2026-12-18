@@ -882,11 +882,11 @@ class Component extends DCLogic {
     const fcH = s.fcHide || {}, fcI = (FC.info || []).filter(x => !fcH[x.id]), fcA = FC.ap || [], fcAN = fcA.reduce((a, x) => a + x.n, 0);
     /* R1099: én besked pr. rejse — fold ud, opdatér rejsen (arkivér den gamle flyplan) eller behold */
     const fcO = s.fcOpen || {}, fcD = s.fcDone || {}, fcB = s.fcBusy || {};
-    const fcT = (FC.trips || []).map(t => Object.assign({}, t, { plans: t.plans.filter(p => !fcD[p.pid || '']) })).filter(t => t.plans.length);
+    const fcT = (FC.trips || []).map(t => Object.assign({}, t, { plans: t.plans.filter(p => !fcD[p.key || p.pid || '']) })).filter(t => t.plans.length);
     const fcTr = fcT.map(t => { const on = !!fcO[t.key], n = t.plans.reduce((a, p) => a + p.rows.length, 0);
       return { head: t.head, n: n + ' flight change' + (n > 1 ? 's' : ''), sum: t.sum, open: on, cls: 'fcg' + (on ? ' on' : ''), tog: this.fcTog(t.key),
-        plans: t.plans.map(p => ({ pnr: p.pnr, hasPnr: !!p.pnr, rows: p.rows, why: p.why.join(' · '), hasWhy: p.why.length > 0, go: this.fcGo(t.tid, t.ts), hasPid: !!p.pid,
-          upd: this.fcAct(p.pid, 'u'), keep: this.fcAct(p.pid, 'k'), updT: fcB[p.pid] === 'u' ? 'Updating…' : 'Update the trip & archive the old plan', keepT: fcB[p.pid] === 'k' ? 'Saving…' : 'Keep as is' })) }; });
+        plans: t.plans.map(p => ({ pnr: p.pnr, hasPnr: !!p.pnr, rows: p.rows, why: p.why.join(' · '), hasWhy: p.why.length > 0, go: this.fcGo(t.tid, t.ts), hasPid: !!p.pid || !!(p.ids && p.ids.length),
+          upd: this.fcAct(p.pid, 'u', p.ids, p.key), keep: this.fcAct(p.pid, 'k', p.ids, p.key), updT: fcB[p.key || p.pid] === 'u' ? 'Updating…' : 'Update the trip & archive the old plan', keepT: fcB[p.key || p.pid] === 'k' ? 'Saving…' : 'Keep as is' })) }; });
     const fc = { show: fcI.length > 0 || fcTr.length > 0, n: fcI.length + fcTr.length, hasInfo: fcI.length > 0, noInfo: !fcI.length && !fcTr.length, many: fcI.length > 1, hasTr: fcTr.length > 0, tr: fcTr,
       all: this.fcSeen(fcI.map(x => x.id)),
       info: fcI.map(x => ({ who: x.who, tx: x.tx, at: x.at, open: this.fcGo(x.tid, x.ts), seen: this.fcSeen([x.id]) })),
@@ -1542,9 +1542,9 @@ function dashBuild(IN){
     /* R1099 (Wendie 09.12.2026): kun statuskoder, hvor flyet ikke længere er bekræftet (UN, UC, NO, HX …), vises — «HK,B» og lignende er samme flyvning */
     const BAD = ['UN', 'UC', 'UU', 'US', 'NO', 'HX', 'XX', 'HL', 'HN', 'NN', 'TN', 'DL', 'WL', 'XK'], stBad = r => String((r.farewise || {}).status || '').toUpperCase().split(/[^A-Z]+/).some(c => BAD.includes(c));
     const G = {};
-    rows.filter(r => r.niveau === 'godkend' && (r.art !== 'status' || stBad(r))).forEach(r => { const w = who(r), k = w.tid || r.id, pk = r.price_id || ('x' + r.id);
+    rows.filter(r => r.niveau === 'godkend' && (r.art !== 'status' || stBad(r))).forEach(r => { const w = who(r), k = w.tid || r.id, pk = r.price_id || ('b' + (w.tid || '') + '|' + (r.pnr || r.id));   /* R1115: uden prislinje = én plan pr. booking */
       const T = G[k] = G[k] || { tid: w.tid, ts: w.ts, ref: w.ref, nm: w.nm, plans: {} };
-      const P = T.plans[pk] = T.plans[pk] || { pid: r.price_id || null, pnr: r.pnr || '', rows: [], why: [] };
+      const P = T.plans[pk] = T.plans[pk] || { key: pk, pid: r.price_id || null, ids: [], pnr: r.pnr || '', rows: [], why: [] }; if(!r.price_id) P.ids.push(r.id);
       const o = oldOf(r.panda), nw = newOf(r.farewise); let row;
       if(r.art === 'tilfoejet' && odd(r.farewise)) row = { cls: 'chk', tag: 'Check', a: '', b: 'Farewise has a placeholder segment (' + [r.farewise.carrier, r.farewise.flightNumber].filter(Boolean).join(' ') + ', no date) — check the booking before updating', key: '9' };
       else if(r.art === 'tilfoejet') row = { cls: 'add', tag: 'New', a: '', b: line(nw), key: nw ? nw.key : '' };
@@ -1607,15 +1607,22 @@ Component.prototype.fcGo = function(tid, ts){ return (e) => { stop(e);
   this.go('Could not find the trip')(); }; };
 /* R1099: fold ud / ind — og de samme to serverfunktioner som rejsesiden (flyplan_opdater / flyplan_behold) */
 Component.prototype.fcTog = function(k){ return (e) => { stop(e); const o = Object.assign({}, this.state.fcOpen || {}); o[k] = !o[k]; this.setState({ fcOpen: o }); }; };
-Component.prototype.fcAct = function(pid, kind){ return (e) => { stop(e); if(!pid) return; const B = this.state.fcBusy || {}; if(B[pid]) return;
+/* R1115 (Wendie 11.12.2026): rejser uden flyprislinje (solgt i Dolphin) godkendes med flyaendring_godkend / flyaendring_behold
+   på flight_changes-rækkerne. Begge veje ændrer KUN Panda — aldrig Farewise (det gør Rasmus manuelt). */
+Component.prototype.fcAct = function(pid, kind, ids, key){ return (e) => { stop(e); ids = (ids || []).filter(Boolean); const K = key || pid; if(!pid && !ids.length) return;
+  const B = this.state.fcBusy || {}; if(B[K]) return;
   if(typeof db === 'undefined' || !db || !db.rpc) return this.go('Not connected to Panda')();
-  this.setState({ fcBusy: Object.assign({}, B, { [pid]: kind }) });
+  this.setState({ fcBusy: Object.assign({}, B, { [K]: kind }) });
   const done = (msg, ms) => { clearTimeout(this._tt); this.setState({ toast: msg }); this._tt = setTimeout(() => this.setState({ toast: '' }), ms || 2600); };
-  const free = () => { const b = Object.assign({}, this.state.fcBusy || {}); delete b[pid]; return b; };
-  Promise.resolve(db.rpc(kind === 'u' ? 'flyplan_opdater' : 'flyplan_behold', { p_price_id: pid, p_af: window.MYNAME || window.ME || '' }))
+  const free = () => { const b = Object.assign({}, this.state.fcBusy || {}); delete b[K]; return b; };
+  const af = window.MYNAME || window.ME || '';
+  const kald = pid ? db.rpc(kind === 'u' ? 'flyplan_opdater' : 'flyplan_behold', { p_price_id: pid, p_af: af })
+                   : db.rpc(kind === 'u' ? 'flyaendring_godkend' : 'flyaendring_behold', { p_ids: ids, p_af: af });
+  Promise.resolve(kald)
     .then(r => { if(r && r.error){ this.setState({ fcBusy: free() }); return done((kind === 'u' ? 'Could not update the trip: ' : 'Could not save: ') + r.error.message, 7000); }
-      const d = Object.assign({}, this.state.fcDone || {}); d[pid] = true; this.setState({ fcBusy: free(), fcDone: d });
-      done(kind === 'u' ? 'Trip updated and the old flight plan archived. Remember to inform the customer.' : 'Kept as is — the change is closed.', kind === 'u' ? 8000 : 3000); })
+      const d = Object.assign({}, this.state.fcDone || {}); d[K] = true; this.setState({ fcBusy: free(), fcDone: d });
+      const dt = (r && r.data && r.data.datoer) ? ' Dates changed: ' + r.data.datoer : '';
+      done(kind === 'u' ? 'Trip updated and the old flight plan archived.' + dt + ' Remember to inform the customer — the change is not accepted in Farewise by Panda.' : 'Kept as is — the change is closed.', kind === 'u' ? 9000 : 3000); })
     .catch(err => { this.setState({ fcBusy: free() }); done('Something went wrong: ' + ((err && err.message) || err), 7000); }); }; };
 Component.prototype.fcSeen = function(ids){ return (e) => { stop(e); ids = (ids || []).filter(Boolean); if(!ids.length) return;
   const h = Object.assign({}, this.state.fcHide || {}); ids.forEach(i => { h[i] = true; }); this.setState({ fcHide: h });
