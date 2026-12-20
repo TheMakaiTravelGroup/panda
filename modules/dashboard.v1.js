@@ -1056,6 +1056,7 @@ function dashBuild(IN){
   const TEST = t => /^TEST/i.test(t.ref_no || '') || /(^|[^a-zæøå])test([^a-zæøå]|$)/i.test(((t.customers || {}).first_name || '') + ' ' + ((t.customers || {}).last_name || ''));
   const ACT = t => !['canx', 'voided', 'tabt'].includes(t.status) && !TEST(t);
   const FAM = new Set(IN.fam || []);
+  const EGNE = new Set(IN.egne || []);   /* R1129: kunden har selv købt flyene */
   const REVT = t => ACT(t) && t.status !== 'mellemlanding' && !FAM.has(t.id);
   const DEST_FB = { Maldiverne: 'Maldives', Maldivene: 'Maldives', Seychellerne: 'Seychelles', Seychellene: 'Seychelles', Indonesien: 'Indonesia', 'Fransk Polynesien': 'French Polynesia', 'Fransk Polynesia': 'French Polynesia',
     Sydafrika: 'South Africa', 'Sør-Afrika': 'South Africa', Cambodja: 'Cambodia', Kambodsja: 'Cambodia', Italien: 'Italy', Italia: 'Italy', Spanien: 'Spain', Spania: 'Spain', Grækenland: 'Greece', Hellas: 'Greece',
@@ -1183,7 +1184,7 @@ function dashBuild(IN){
     if(FAM.has(t.id) || WATCH.some(w => w.k === reg(t))) return;
     const L = legsOf(t.id); const flyEl = elsOf(t.id).some(e => e.element_type === 'flight');
     const travelling = t.departure_date >= t0 || (t.return_date && t.return_date <= plus(t0, 1));
-    if(!L.length && travelling) WATCH.push({ k: reg(t), kind: 'blind', fly: flyEl, ref: t.ref_no || '', home: !!(t.return_date && t.return_date <= plus(t0, 1) && t.departure_date < t0) }); });
+    if(!L.length && travelling && !EGNE.has(t.id)) WATCH.push({ k: reg(t), kind: 'blind', fly: flyEl, ref: t.ref_no || '', home: !!(t.return_date && t.return_date <= plus(t0, 1) && t.departure_date < t0) }); });
 
   /* ude at rejse */
   const AWAY = [], ARRIVING = {}, HOMEROWS = [];
@@ -1664,7 +1665,7 @@ async function hent(d){
   const idl = [...ids];
   const chunk = (a, n) => { const o = []; for(let i = 0; i < a.length; i += n) o.push(a.slice(i, i + n)); return o; };
   const many = async (fn) => (await Promise.all(chunk(idl, 120).map(fn))).flat();
-  const [els, pays, leads, acts, frist, fx, airports, hotels, team, famRows, brs, fcRows, flyStatus] = await Promise.all([
+  const [els, pays, leads, acts, frist, fx, airports, hotels, team, famRows, brs, fcRows, flyStatus, egneRows] = await Promise.all([
     many(c => sel(db.from('trip_elements').select('id,trip_id,element_type,description,start_date,end_date,details,status,chosen_price_id,chosen_price_ids,suppliers:supplier_id(name)').in('trip_id', c))),
     many(c => sel(db.from('payments').select('trip_id,direction,amount,amount_dkk,customer_amount,customer_currency,currency,payment_date,source').eq('direction', 'ind').in('trip_id', c))),
     sel(db.from('leads').select('id,contact_name,contact_first_name,contact_last_name,stage,status,owner,branch,est_value,max_budget,currency,destination,adults,kids,departure_date,earliest_departure,created_at,updated_at,source,source_channel').or('status.eq.open,created_at.gte.' + plusD(t0, -200))),
@@ -1681,7 +1682,9 @@ async function hent(d){
     many(c => sel(db.from('booking_requests').select('trip_id,destination,hotel,vaerelsestype,forplejning,naetter,rejsende').in('trip_id', c))),
     /* R1041: åbne flyændringer fra Farewise-tjekket (små = info, større = godkend på rejsen) */
     sel(db.from('flight_changes').select('id,trip_id,price_id,pnr,art,niveau,status,tekst,flyvning,minutter,opdaget_at,panda,farewise,grunde,trips:trip_id(id,ref_no,status,customers:customer_id(first_name,last_name))').eq('status', 'aaben').order('opdaget_at', { ascending: false }).limit(300)),
-    sel(db.from('dashboard_fly_status').select('flight_iata,flight_date,dep_iata,status,dep_estimated,dep_actual,dep_delay_min,arr_estimated,arr_actual,arr_delay_min').gte('flight_date', plusD(t0, -2)).lte('flight_date', plusD(t0, 2)))
+    sel(db.from('dashboard_fly_status').select('flight_iata,flight_date,dep_iata,status,dep_estimated,dep_actual,dep_delay_min,arr_estimated,arr_actual,arr_delay_min').gte('flight_date', plusD(t0, -2)).lte('flight_date', plusD(t0, 2))),
+    /* R1129: kunden har selv købt flyene (trips.egne_fly) — ingen «no flight times»-advarsel */
+    sel(db.from('trips').select('id').eq('egne_fly', true))
   ]);
   /* R1014: flyplanen kan ligge som segmenter på den valgte prislinje (rejsesiden) i stedet for details.legs (importen) */
   const cids = [...new Set((els || []).filter(e => e.element_type === 'flight').flatMap(e => [e.chosen_price_id].concat(e.chosen_price_ids || [])).filter(Boolean))];
@@ -1702,7 +1705,7 @@ async function hent(d){
   } catch(e) { console.warn('R1106 leverandører', e); vendors = []; } }
   const nav = {}; document.querySelectorAll('#nav button[data-v]').forEach(b => { nav[b.dataset.v] = b.style.display !== 'none' ? 1 : 0; });
   delete nav.testdata;
-  return { t0, now: Date.now(), fam: (famRows || []).map(r => r.id), brs, trips, tasks: d.rk || [], outNowIds: (d.outNow || []).map(t => t.id), solgt: window.__DNY_SOLGT || null, els, pays, leads, acts, frist: fr,
+  return { t0, now: Date.now(), fam: (famRows || []).map(r => r.id), egne: (egneRows || []).map(r => r.id), brs, trips, tasks: d.rk || [], outNowIds: (d.outNow || []).map(t => t.id), solgt: window.__DNY_SOLGT || null, els, pays, leads, acts, frist: fr,
     fxNok: fx[0] ? +fx[0].rate_dkk : 0.7, airports, hotels, bkDest, team, flyStatus, fc: fcRows || [], vendors, depDue, gift: (giftRows || []).map(r => r.id), smIds, smEls: smEls || [], perms: { oek: OEK(), oms: OMS(), fin: FIN(), leads: LEADS() }, nav,
     destEn: x => (window.MLNY && typeof MLNY.destEn === 'function') ? MLNY.destEn(x) : x, img: AVATAR };
 }
