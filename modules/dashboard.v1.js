@@ -1702,6 +1702,18 @@ async function hent(d){
     vendors = (await sel(db.from('trip_elements').select('id,trip_id,element_type,description,vendor_due_date,buy_amount,buy_currency,buy_amount_dkk,paid_amount_dkk,vendor_paid,status,suppliers:supplier_id(name),fin:financial_supplier_id(name),trips!inner(id,ref_no,status,owner)')
       .not('vendor_due_date', 'is', null).or('vendor_paid.is.null,vendor_paid.eq.false').lte('vendor_due_date', plusD(t0, 14)).order('vendor_due_date').limit(2000))) || [];
     vendors = vendors.filter(e => e.trips && !['canx', 'voided', 'tabt'].includes(e.trips.status) && !['cx', 'canx', 'refunderet'].includes(String(e.status || '')));
+    /* Wendie 22.12.2026 (regel): en flybetaling forfalder først, når billetterne er udstedt i Farewise. v_betalingsliste afgør det
+       (frist = udstedelsesdatoen). Ikke-udstedte fly står kun som «Ticketing deadline». Kan listen ikke læses, vises alt som før. */
+    const fb = await db.from('v_betalingsliste').select('element_id,frist,status').eq('element_type', 'flight');
+    if(fb && !fb.error && fb.data) {
+      const ud = {}; fb.data.filter(r => r.status !== 'Tjek Farewise' || (r.frist && r.frist <= plusD(t0, 14))).forEach(r => { ud[r.element_id] = r.frist; });
+      vendors = vendors.filter(e => e.element_type !== 'flight' || ud[e.id]).map(e => e.element_type === 'flight' ? Object.assign({}, e, { vendor_due_date: ud[e.id] }) : e);
+      const har = {}; vendors.forEach(e => { har[e.id] = 1; });
+      const mgl = Object.keys(ud).filter(id => !har[id]);
+      if(mgl.length) ((await sel(db.from('trip_elements').select('id,trip_id,element_type,description,vendor_due_date,buy_amount,buy_currency,buy_amount_dkk,paid_amount_dkk,vendor_paid,status,suppliers:supplier_id(name),fin:financial_supplier_id(name),trips!inner(id,ref_no,status,owner)').in('id', mgl))) || [])
+        .filter(e => e.trips && !['canx', 'voided', 'tabt'].includes(e.trips.status) && !['cx', 'canx', 'refunderet'].includes(String(e.status || '')))
+        .forEach(e => vendors.push(Object.assign({}, e, { vendor_due_date: ud[e.id] })));
+    }
   } catch(e) { console.warn('R1106 leverandører', e); vendors = []; } }
   const nav = {}; document.querySelectorAll('#nav button[data-v]').forEach(b => { nav[b.dataset.v] = b.style.display !== 'none' ? 1 : 0; });
   delete nav.testdata;
