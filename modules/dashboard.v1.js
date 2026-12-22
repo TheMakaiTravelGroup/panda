@@ -936,8 +936,17 @@ class Component extends DCLogic {
     const NGO = { pay: 0, sup: 1, tkt: 2, task: 3 };
     GF.all = t => true; GF.pay = t => t.cat === 'pay';
     /* R1107: faner over listen — All · Payments · Deadlines · Tasks */
-    const ngF = GF[s.ngF] ? s.ngF : 'all';
-    const ngFlt = [['all', 'All'], ['pay', 'Payments'], ['dl', 'Deadlines'], ['task', 'Tasks']].map(f => ({ l: f[1], n: TASKS.filter(GF[f[0]]).length, cls: ngF === f[0] ? 'on' : '', pick: () => this.setState({ ngF: f[0] }) }));
+    /* R1132 (Wendie 22.12.2026): filteret er til/fra-knapper — All, eller flere kategorier på én gang (fx Payments + Tasks). Valget huskes i browseren. */
+    const NGK = ['pay', 'dl', 'task'];
+    let ngSel = s.ngSel;
+    if(!ngSel) { try { const v = JSON.parse(localStorage.getItem('panda.ngSel') || 'null'); if(Array.isArray(v)) ngSel = v.filter(k => NGK.includes(k)); } catch(e) {} }
+    if(!ngSel || !ngSel.length) ngSel = NGK.slice();
+    const ngAll = NGK.every(k => ngSel.includes(k));
+    const ngSave = v => { if(!v.length || NGK.every(k => v.includes(k))) v = NGK.slice(); try { localStorage.setItem('panda.ngSel', JSON.stringify(v)); } catch(e) {} this.setState({ ngSel: v }); };
+    GF.sel = t => ngAll || ngSel.some(k => GF[k](t));
+    const ngF = ngAll ? 'all' : 'sel';
+    const ngFlt = [['all', 'All'], ['pay', 'Payments'], ['dl', 'Deadlines'], ['task', 'Tasks']].map(f => ({ l: f[1], n: TASKS.filter(GF[f[0]]).length, cls: (f[0] === 'all' ? ngAll : (!ngAll && ngSel.includes(f[0]))) ? 'on' : '',
+      pick: () => f[0] === 'all' ? ngSave(NGK.slice()) : ngSave(ngAll ? [f[0]] : ngSel.includes(f[0]) ? ngSel.filter(k => k !== f[0]) : ngSel.concat(f[0])) }));
     const ngroups = [[ngF, 'By deadline']].map(g => { const rows = TASKS.filter(GF[g[0]]).sort((a, b) => DUE[a.id] - DUE[b.id] || (NGO[a.ty] - NGO[b.ty])).map(t => {
         const dd = DUE[t.id], whole = dd === Math.floor(dd), pos = whole ? XD(Math.max(-2, dd) + .5) : XD(dd), now = xNow / 17 * 100, late = t.tone === 'late', o = isOpen(t), col = TYPES[t.ty][0];
         const bar = late ? 'left:' + (dd < -2 ? 0 : pos).toFixed(2) + '%;width:' + (now - (dd < -2 ? 0 : pos)).toFixed(2) + '%' : 'left:' + Math.min(now, pos).toFixed(2) + '%;width:' + Math.abs(pos - now).toFixed(2) + '%';
@@ -1306,13 +1315,14 @@ function dashBuild(IN){
   /* frister (option_frist) */
   const TT = { pre_departure: 'Pre-departure check', tjek_rejse: 'Check new trip', dokument: 'Document', anledning: 'Occasion', rejsebevis: 'Travel document', leverandoerfaktura: 'Supplier invoice', betaling: 'Payment', option_frist: 'Deadline' };
   const ini = a => a === 'EP' ? 'EMI' : (a || 'WEN');
-  (IN.tasks || []).filter(k => k.status === 'aaben' && k.task_type === 'option_frist' && k.due_date && k.due_date <= plus(t0, 14)).forEach((k, i) => {
+  /* R1132: en frist på en rejse, der er startet, er ikke længere aktuel og vises ikke */
+  (IN.tasks || []).filter(k => k.status === 'aaben' && k.task_type === 'option_frist' && k.due_date && k.due_date <= plus(t0, 14) && !(TRIP[k.trip_id] && TRIP[k.trip_id].departure_date && TRIP[k.trip_id].departure_date < t0)).forEach((k, i) => {
     const t = TRIP[k.trip_id], key = t ? reg(t) : null, nm = t ? FULLN[key] : ((k.leads && k.leads.contact_name) || ''), ref = t ? (t.ref_no || '') : '';
-    const what = k.frist_art === 'afbestilling' ? 'Cancellation deadline' : 'Ticketing deadline', id = 'd' + (i + 1), dd = diff(k.due_date, t0);
+    const what = k.frist_art === 'afbestilling' ? 'Cancellation deadline' : k.frist_art === 'egen' ? 'Deadline' : 'Ticketing deadline', id = 'd' + (i + 1), dd = diff(k.due_date, t0);
     TASKS.push({ id, cat: 'dl', ty: 'tkt', kind: what, urg: dd, title: what + ' · ' + nm, sub: ref + (t ? ' · departs ' + dShort(t.departure_date) : ''), amount: '', due: dueTxt(k.due_date), tone: tone(k.due_date), owner: ini(k.assignee), paid: dd < 0 ? 1 : Math.max(.05, 1 - dd / 14),
       pbL: k.title || '', pbR: 'deadline ' + dShort(k.due_date), ring: dd < 0 ? 1 : Math.max(.05, 1 - dd / 14), facts: [['Deadline', dShort(k.due_date)], ['Trip', ref + (t ? ' · departs ' + dShort(t.departure_date) : '')]].concat(k.note ? [['Note', k.note]] : []),
       act: 'Open the trip', tripKey: key, leadId: k.lead_id, taskId: k.id });
-    DUE[id] = dd; SH[id] = [nm + (k.frist_art === 'afbestilling' ? ' · cancel' : ' · tickets'), ref + (t ? ' · departs ' + dShort(t.departure_date) : '')];
+    DUE[id] = dd; SH[id] = [nm + (k.frist_art === 'afbestilling' ? ' · cancel' : k.frist_art === 'egen' ? ' · deadline' : ' · tickets'), ref + (t ? ' · departs ' + dShort(t.departure_date) : '')];
   });
   /* øvrige opgaver: de forfaldne fra den sidste uge og de næste 14 dage */
   const OTHER = (IN.tasks || []).filter(k => k.status === 'aaben' && k.due_date && !['restbetaling', 'leverandoerbetaling', 'option_frist'].includes(k.task_type));
