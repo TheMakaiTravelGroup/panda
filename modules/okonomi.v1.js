@@ -30,7 +30,7 @@
    samme måneder; den løbende måned vises som forventet. Resten af året skønnes som seneste hele måned (Wendie 06.12.2026). */
 window.PandaOkonomi = (function(){
 'use strict';
-const VERSION = 'okonomi v1.20';
+const VERSION = 'okonomi v1.21';
 const AAR = 2026;
 let VAERT = null, ROD = null, INDRE = null, OBS = null, LAESER = false, APP = null, GEMT_S = null, D = null;
 
@@ -268,6 +268,45 @@ button.ka[aria-expanded=true]{background:#f6f4fc;border-radius:12px;border-top-c
 .gl button:hover{background:rgba(255,255,255,.08)}
 .fk{font-size:12px;line-height:1.4;color:var(--ink3);margin-top:4px;max-width:520px}
 .live.fejl i{background:#ff6b81}.live.ok i{background:#5fd39a}
+/* R1135 · Interne balancer */
+.ibset{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.25fr);gap:28px;padding:26px 28px;border-radius:22px;background:linear-gradient(135deg,#231a52 0%,#3b2a8c 60%,#5a3fd0 100%);color:#fff;box-shadow:0 18px 40px -22px rgba(40,20,120,.7)}
+.ibbig{font:700 46px/1 'Inter Tight';letter-spacing:-.03em;margin:14px 0 6px}
+.ibhv{font:600 16px/1.3 Inter;color:#e6e0ff}
+.ibreg{display:grid;grid-template-columns:1fr auto;gap:6px 18px;margin-top:20px;font-size:13.5px;color:#cfc6ff;max-width:320px}.ibreg b{color:#fff;text-align:right}
+.ibreg span:nth-last-child(2),.ibreg b:last-child{border-top:1px solid rgba(255,255,255,.2);padding-top:6px}
+.ibmh{font:600 11px/1.2 Inter;letter-spacing:.1em;text-transform:uppercase;color:#cfc6ff;margin-bottom:10px}
+.ibmod{all:unset;box-sizing:border-box;cursor:pointer;display:grid;grid-template-columns:30px minmax(0,1fr) auto;gap:12px;align-items:center;width:100%;padding:11px 14px;margin-bottom:8px;border-radius:14px;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.12)}
+.ibmod:hover{background:rgba(255,255,255,.12)}.ibmod.on{background:#fff;color:var(--ink);border-color:#fff}
+.ibmod small{display:block;font-size:12px;line-height:1.35;opacity:.75;margin-top:2px}.ibmod b{font-size:14px}
+.ibml{display:grid;place-items:center;width:30px;height:30px;border-radius:50%;background:rgba(255,255,255,.16);font-weight:700}.ibmod.on .ibml{background:var(--vio);color:#fff}
+.ibma{text-align:right;font:700 17px/1.1 'Inter Tight'}.ibma small{font:500 11px Inter;opacity:.7}
+.ibnote{font-size:12.5px;color:#cfc6ff;margin:6px 0 0;line-height:1.45}.ibnote b{color:#fff}
+.ibtiles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}
+.ibtile{color:var(--ink);background:#fff;border-radius:18px;padding:16px 18px;box-shadow:0 1px 0 var(--line),0 8px 24px -18px rgba(30,20,80,.35)}
+.ibtk{display:flex;align-items:center;gap:8px;font:600 13px Inter;color:var(--ink2)}.ibtk i{font:700 10.5px/1 Inter;font-style:normal;color:#fff;padding:5px 7px;border-radius:7px}
+.ibtv{font:700 26px/1.1 'Inter Tight';letter-spacing:-.02em;margin:10px 0 4px}
+.ibbar{color:var(--ink);position:sticky;top:0;z-index:5;display:flex;flex-wrap:wrap;gap:10px;align-items:center;padding:12px 14px;border-radius:16px;background:rgba(255,255,255,.92);backdrop-filter:blur(8px);box-shadow:0 6px 20px -14px rgba(30,20,80,.4)}
+.ibtur{color:var(--ink);background:#fff;border-radius:18px;box-shadow:0 1px 0 var(--line),0 8px 24px -20px rgba(30,20,80,.35);overflow:hidden}
+.ibtur.ibwarn{box-shadow:0 0 0 2px #f3c3cb}
+.ibh{all:unset;box-sizing:border-box;cursor:pointer;display:grid;grid-template-columns:18px minmax(0,1fr) auto auto;gap:14px;align-items:center;width:100%;padding:14px 18px}
+.ibh:hover{background:#faf9fe}.ibch{color:var(--ink3)}
+.ibn b{font-size:15px}.ibn small{display:block;color:var(--ink3);font-size:12px;margin-top:2px}
+.ibcs{display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end}
+.ibc{display:inline-flex;align-items:center;gap:5px;font-size:12px;color:var(--ink2);background:var(--soft);border-radius:999px;padding:3px 9px}.ibc i{width:8px;height:8px;border-radius:50%}.ibc b{color:var(--ink)}
+.ibsum{font:700 17px 'Inter Tight';min-width:90px;text-align:right}
+.ibl{border-top:1px solid var(--line);padding:2px 18px 10px}
+.ibr{display:grid;grid-template-columns:58px minmax(0,1fr) 220px 160px 104px;gap:12px;align-items:center;padding:8px 0;border-top:1px solid var(--line);font-size:13px}
+.ibr.ibhd{border-top:0;font:600 10.5px/1.2 Inter;letter-spacing:.1em;text-transform:uppercase;color:var(--ink3);padding:10px 0 4px}
+.ibr.ibny{background:#fff7f8;margin:0 -18px;padding-left:18px;padding-right:18px}
+.ibd{color:var(--ink3)}
+.ibt{min-width:0}.ibt small{display:block;color:var(--ink3);font-size:11.5px;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ibin{all:unset;box-sizing:border-box;width:100%;padding:5px 8px;margin-left:-8px;border-radius:8px;border:1px solid transparent;font:500 13.5px/1.3 Inter;color:var(--ink)}
+.ibin:hover{border-color:#e2deef}.ibin:focus{border-color:var(--vio);background:#fff;box-shadow:0 0 0 3px #ece7fd}
+.ibtu{font-weight:400;font-size:12.5px;color:var(--ink2);margin-left:0;background:var(--soft)}
+.ibsw{position:relative;display:block}.ibsw::before{content:'';position:absolute;left:10px;top:50%;width:10px;height:10px;margin-top:-5px;border-radius:50%;background:var(--c);pointer-events:none}
+.ibsel{width:100%;height:32px;border:1px solid #dcd8ea;border-radius:10px;background:#fff;padding:0 8px 0 28px;font:500 13px Inter;color:var(--ink);cursor:pointer}
+.ibb{text-align:right}.ibb small{display:block;color:var(--ink3);font-size:11.5px}
+@media (max-width:1100px){.ibset{grid-template-columns:1fr}.ibtiles{grid-template-columns:repeat(2,minmax(0,1fr))}.ibr{grid-template-columns:52px minmax(0,1fr) 150px 140px 90px}.ibcs{display:none}}
 `;
 const HTML = `<div class="okrod"><aside class="side" hidden><nav class="nav" id="nav"></nav></aside><div class="main"><div class="aur"></div><div class="wrap"><div class="top"><div class="eyebrow" id="dato"></div><span class="gl"><button data-gl="viewFinance">Kundebetalinger</button><button data-gl="viewVendorPay">Vendor payments</button><button data-gl="viewGennemgang">Gennemgang</button><span class="live ok" id="okstat"><i></i><span id="okstatt">Rettelser gemmes</span></span></span></div><div class="tabs" id="tabs" role="tablist"></div><div id="side"><div class="hero"><div class="eyebrow">Økonomi</div><h1>Henter tallene …</h1></div></div></div></div><div id="toast" role="status"></div></div>`;
 
@@ -1186,37 +1225,88 @@ function sLikv(){
 }
 
 function sEjere(){
-  /* R1090 (Wendie 07.12.2026): fra personfordelingen i vk_bank_person — egen, fælles (delt 50/50) og team. */
-  var I = intern(), mest = I.diff >= 0 ? 'Rasmus' : 'Wendie', per = '1. jan – ' + fd(I.sidste);
+  /* R1135 (Wendie 24.12.2026): én række pr. udgift, grupperet pr. rejse. Teksten siger, hvad der er købt (bankteksten står under),
+     og placeringen vælges på linjen: WP, RK, EP, Team, WP + EP 50 % eller WP + RK 50 %. Gemmes med det samme via vk_intern_placer.
+     Afregningen øverst regnes i tre modeller for Emilies udgifter (A/B/C), indtil Wendie har valgt. */
+  var I = intern(), per = '1. jan – ' + fd(I.sidste), bl = {}; D.bank.forEach(function(l){ bl[l.i] = l; });
+  S.ibmod = S.ibmod || 'A'; S.ibf = S.ibf || 'alle'; S.ibq = S.ibq || ''; S.ibaab = S.ibaab || {};
+  /* udgifterne: én post pr. banklinje */
+  var P = {}; (D.vbp || []).forEach(function(x){ var p = P[x.i] || (P[x.i] = { i: x.i, r: [], b: 0, art: '', tur: '' }); p.r.push(x); p.b += x.b; if(x.art) p.art = x.art; if(x.tur) p.tur = x.tur; });
+  var poster = Object.keys(P).map(function(k){ var p = P[k], ps = p.r.map(function(x){ return x.person; }).sort().join('+');
+    p.plac = { WEN: 'WP', RAS: 'RK', EMI: 'EP', TEAM: 'TEAM', 'EMI+WEN': 'WE50', 'RAS+WEN': 'WR50' }[ps] || 'ANDET';
+    if((p.plac === 'WE50' || p.plac === 'WR50') && p.r.some(function(x){ return Math.abs(+x.andel - .5) > .01; })) p.plac = 'ANDET';
+    return p; });
+  I.mangler.forEach(function(l){ if(!P[l.i]) poster.push({ i: l.i, r: [], b: -l.dkk, art: '', tur: '', plac: '' }); });
+  poster.forEach(function(p){ var l = bl[p.i] || {}; p.d = l.d || ''; p.bt = String(l.t || '').replace(/^DBT\.\s*/, ''); p.val = l.v && l.v !== 'DKK' ? nf2(Math.abs(l.b)) + ' ' + l.v : '';
+    p.navn = p.art || p.bt; p.gr = p.plac ? (p.tur || 'Uden rejse') : 'Ikke placeret endnu'; });
+  /* afregning */
+  var W = I.P.WEN.sum, R = I.P.RAS.sum, Ewe = sum((D.vbp || []).filter(function(x){ return x.person === 'EMI' && /Emilie/.test(x.gruppe) && /Wendie/.test(x.gruppe); }), function(x){ return x.b; }), Eeg = I.P.EMI.sum - Ewe;
+  var MOD = { A: { t: 'Emilie er firmaets', s: 'Alle Emilies udgifter er firmaets, ligesom Team. De tæller ikke med i balancen.', w: W },
+    B: { t: 'Emilie tæller på Wendie', s: 'Alt, hvad Emilie har brugt, lægges oven i Wendies.', w: W + Eeg + Ewe },
+    C: { t: 'Kun det fælles tæller på Wendie', s: 'Emilies egne udgifter er firmaets. De fælles udgifter for Wendie og Emilie lægges helt på Wendie.', w: W + Ewe } };
+  Object.keys(MOD).forEach(function(k){ MOD[k].a = (R - MOD[k].w) / 2; });
+  var M = MOD[S.ibmod], retn = M.a >= 0 ? 'Rasmus betaler Wendie' : 'Wendie betaler Rasmus';
+  var FV = { WP: '#6C4FE0', RK: '#1B9AAA', EP: '#C77D0A', TEAM: '#7A6A9E', WE50: 'linear-gradient(90deg,#6C4FE0 50%,#C77D0A 50%)', WR50: 'linear-gradient(90deg,#6C4FE0 50%,#1B9AAA 50%)', ANDET: '#b3afc8', '': '#c9304a' };
+  var PL = [['WP','WP · Wendie'],['RK','RK · Rasmus'],['EP','EP · Emilie'],['TEAM','Team'],['WE50','WP + EP · 50 %'],['WR50','WP + RK · 50 %']];
+  var PLK = { WP: 'WP', RK: 'RK', EP: 'EP', TEAM: 'Team', WE50: 'WP+EP', WR50: 'WP+RK', ANDET: 'Andet', '': '?' };
+  /* filter og søgning */
+  var q = S.ibq.trim().toLowerCase(), vis = poster.filter(function(p){
+    if(S.ibf !== 'alle' && (S.ibf === 'mangler' ? p.plac !== '' : p.plac !== S.ibf)) return false;
+    return !q || (p.navn + ' ' + p.bt + ' ' + p.tur + ' ' + nf(p.b) + ' ' + p.val).toLowerCase().indexOf(q) >= 0; });
+  var G = {}; vis.forEach(function(p){ (G[p.gr] = G[p.gr] || []).push(p); });
+  var gn = Object.keys(G).map(function(n){ var a = G[n].sort(function(x, y){ return x.d < y.d ? -1 : x.d > y.d ? 1 : x.i - y.i; }); return { n: n, l: a, fra: a[0].d, til: a[a.length - 1].d, b: sum(a, function(p){ return p.b; }) }; })
+    .sort(function(x, y){ return (y.n === 'Ikke placeret endnu') - (x.n === 'Ikke placeret endnu') || (x.fra < y.fra ? -1 : x.fra > y.fra ? 1 : 0); });
+  var auto = !!q || S.ibf !== 'alle';
+  var turListe = Array.from(new Set(poster.map(function(p){ return p.tur; }).filter(Boolean))).sort(function(a, b){ return a.localeCompare(b, 'da'); });
+  var antM = poster.filter(function(p){ return !p.plac; }).length, antA = poster.filter(function(p){ return p.plac === 'ANDET'; }).length;
+  var tael = function(f){ return poster.filter(function(p){ return f === 'alle' || (f === 'mangler' ? !p.plac : p.plac === f); }).length; };
+  var chips = function(a){ var s = {}; a.forEach(function(p){ p.r.forEach(function(x){ s[x.person] = (s[x.person] || 0) + x.b; }); });
+    return ['WEN','RAS','EMI','TEAM'].filter(function(k){ return Math.abs(s[k] || 0) >= 0.5; }).map(function(k){ return '<span class="ibc"><i style="background:' + FV[{ WEN: 'WP', RAS: 'RK', EMI: 'EP', TEAM: 'TEAM' }[k]] + '"></i>' + { WEN: 'WP', RAS: 'RK', EMI: 'EP', TEAM: 'Team' }[k] + ' <b>' + nf(s[k]) + '</b></span>'; }).join(''); };
+  var raekke = function(p){ var ubek = !p.plac;
+    return '<div class="ibr' + (ubek ? ' ibny' : '') + '"><span class="ibd">' + fd(p.d) + '</span>'
+      + '<span class="ibt"><input class="ibin" data-ibart="' + p.i + '" value="' + esc(p.plac ? p.navn : p.art) + '" placeholder="' + esc(p.bt.slice(0, 60)) + '" aria-label="Hvad er købt" title="Ret teksten, så den siger, hvad der er købt">'
+      + '<small>' + esc(p.bt.slice(0, 90)) + (p.val ? ' · ' + esc(p.val) : '') + ' · linje ' + p.i + '</small></span>'
+      + '<input class="ibin ibtu" data-ibtur="' + p.i + '" list="ibturl" value="' + esc(p.tur) + '" placeholder="Rejse / område" aria-label="Rejse">'
+      + '<span class="ibsw" style="--c:' + FV[p.plac] + '"><select class="ibsel" data-ibplac="' + p.i + '" aria-label="Placering">'
+      + (ubek ? '<option value="" selected>Vælg …</option>' : '') + (p.plac === 'ANDET' ? '<option value="ANDET" selected>Anden fordeling</option>' : '')
+      + PL.map(function(o){ return '<option value="' + o[0] + '"' + (o[0] === p.plac ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select></span>'
+      + '<span class="ibb"><b>' + nf2(p.b) + '</b>' + (p.plac === 'WE50' || p.plac === 'WR50' ? '<small>½ = ' + nf2(p.b / 2) + '</small>' : '') + '</span></div>'; };
+  var tile = function(k, n, v, s){ return '<div class="ibtile"><div class="ibtk"><i style="background:' + FV[k] + '">' + PLK[k] + '</i>' + n + '</div><div class="ibtv">' + nf(v) + '</div><div class="dim" style="font-size:12px">' + s + '</div></div>'; };
   var mel = D.bank.filter(function(l){ return l.kat === 'mellemregning' || /6860/.test(l.gl || ''); }), udb = D.bank.filter(function(l){ return l.kat === 'udbytte'; });
-  var FARVE = { WEN: '#6C4FE0', RAS: '#1B9AAA', EMI: '#C77D0A', TEAM: '#7A6A9E' }, mx = Math.max(I.P.WEN.sum, I.P.RAS.sum) || 1;
-  var linje = function(d, t, b, s){ return '<div style="display:grid;grid-template-columns:62px minmax(0,1fr) auto;gap:10px;padding:6px 0;border-top:1px solid var(--line);font-size:13px"><span class="dim">' + fd(d) + '</span><span style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + esc(t) + (s ? ' <span class="dim">· ' + esc(s) + '</span>' : '') + '</span><b>' + nf(b) + '</b></div>'; };
-  var kort = function(k){ var p = I.P[k] || { sum: 0, n: 0, linjer: [] }, g = {};
-    p.linjer.forEach(function(x){ var n = x.tur || x.art || x.gruppe || 'Andet'; (g[n] = g[n] || { s: 0, l: [] }).s += x.b; g[n].l.push(x); });
-    var nv = Object.keys(g).sort(function(a, b){ return g[b].s - g[a].s; });
-    return '<div class="card"><div class="person"><i style="background:' + (FARVE[k] || '#8683a0') + '">' + k + '</i><div><b style="font-size:16px">' + (PNAVN[k] || k) + '</b><div class="dim" style="font-size:12.5px">' + p.n + ' poster · ' + per + '</div></div><div style="margin-left:auto;font:700 24px/1 \'Inter Tight\';letter-spacing:-.02em">' + nf(p.sum) + '</div></div>'
-      + nv.map(function(n){ var x = g[n]; x.l.sort(function(a, b){ return a.d < b.d ? -1 : a.d > b.d ? 1 : 0; });
-          return '<details style="border-top:1px solid var(--line)"><summary style="display:flex;justify-content:space-between;gap:12px;padding:8px 0;cursor:pointer;font-size:13.5px"><span>' + esc(n) + ' <span class="dim">· ' + x.l.length + '</span></span><b>' + nf(x.s) + '</b></summary>'
-            + x.l.map(function(y){ var del = y.andel != null && +y.andel !== 1 ? 'andel ' + Math.round(+y.andel * 100) + ' %' : ''; return linje(y.d, String(y.t || '').replace(/^DBT\./, '').slice(0, 70), y.b, [del, y.tur && y.art && y.art !== n ? y.art : ''].filter(Boolean).join(' · ')); }).join('') + '</details>'; }).join('')
-      + (p.n ? '' : '<p class="note">Ingen poster.</p>') + '</div>'; };
-  var ml = I.mangler.slice().sort(function(a, b){ return a.d < b.d ? -1 : a.d > b.d ? 1 : 0; });
-  return hero('Interne balancer · kun ejere', 'Hvem har rejst og købt for hvad.', 'Studieture og køb fordelt pr. person · ' + per + '. Fælles udgifter er delt 50/50. Bogføres på 2770 Rejseudgifter.')
+  return hero('Interne balancer · kun ejere', 'Hvad har hver af os brugt — og hvem skylder hvem.', 'Alle studieture og køb ' + per + ', én linje pr. udgift og samlet pr. rejse. Vælg placeringen på linjen, så regnes balancen om med det samme.')
   + '<div class="grid">'
-  + '<div class="card"><div class="ch"><span class="t">Balancen mellem Wendie og Rasmus</span><span class="s">Studieture og køb · ' + per + '</span><span class="r"><span class="pill ' + (Math.abs(I.diff) < 1 ? 'g' : 'a') + '">' + mest + ' har brugt ' + nf(Math.abs(I.diff)) + ' kr. mere</span></span></div>'
-  + '<div class="grid g2" style="gap:28px">' + [['WEN','Wendie'],['RAS','Rasmus']].map(function(a){ var p = I.P[a[0]], u = I.udb[a[0]] || 0;
-      return '<div><div class="person"><i style="background:' + FARVE[a[0]] + '">' + a[0] + '</i><div><b style="font-size:16px">' + a[1] + '</b></div><div style="margin-left:auto;font:700 26px/1 \'Inter Tight\';letter-spacing:-.02em">' + nf(p.sum) + '</div></div>' + hbar(p.sum, mx, FARVE[a[0]])
-        + '<dl style="margin:12px 0 0;display:grid;grid-template-columns:1fr auto;gap:6px 12px;font-size:13.5px;color:var(--ink2)"><dt>Studieture og køb · ' + p.n + ' poster</dt><dd style="margin:0;font-weight:600;color:var(--ink)">' + nf(p.sum) + '</dd><dt>Udbytte for 2025 · udbetalt 29. juni</dt><dd style="margin:0;font-weight:600;color:var(--ink)">' + nf(u) + '</dd><dt>I alt</dt><dd style="margin:0;font-weight:700;color:var(--ink)">' + nf(p.sum + u) + '</dd></dl></div>'; }).join('') + '</div>'
-  + '<p class="note">Emilie ' + nf(I.P.EMI.sum) + ' kr. og Team ' + nf(I.P.TEAM.sum) + ' kr. står for sig nedenfor. ' + (ml.length ? ml.length + ' rejseudgifter for ' + nf(-sum(ml, function(l){ return l.dkk; })) + ' kr. er ikke fordelt endnu, så balancen er ikke helt færdig.' : 'Alle rejseudgifter er fordelt.') + '</p></div>'
-  + '<div class="grid g2">' + ['WEN','RAS','EMI','TEAM'].map(kort).join('') + '</div>'
-  + '<div class="grid g2"><div class="card"><div class="ch"><span class="t">Mellemregning og udlæg</span><span class="s">Konto 6860</span></div>'
-  + mel.map(function(l){ return '<div style="display:flex;justify-content:space-between;gap:12px;padding:7px 0;border-top:1px solid var(--line);font-size:13px"><span>' + fd(l.d) + ' · ' + esc(l.t.slice(0, 50)) + '</span><b class="' + (l.dkk < 0 ? 'bad' : 'good') + '">' + nf(l.dkk) + '</b></div>'; }).join('')
-  + '<div style="display:flex;justify-content:space-between;padding:9px 0 0;border-top:1px solid #dcd8ea;font-weight:700"><span>Netto</span><span>' + nf(sum(mel, function(l){ return l.dkk; })) + '</span></div></div>'
-  + '<div class="card"><div class="ch"><span class="t">Udbytte for 2025</span><span class="s">Udbetalt 29. juni</span></div>'
+  /* afregningen */
+  + '<div class="ibset"><div class="ibsl"><div class="eyebrow" style="color:#cfc6ff">Afregning mellem Wendie og Rasmus</div>'
+  + '<div class="ibbig">' + nf(Math.abs(M.a)) + ' kr.</div><div class="ibhv">' + (Math.abs(M.a) < 1 ? 'I går lige op' : retn) + '</div>'
+  + '<div class="ibreg"><span>Rasmus</span><b>' + nf(R) + '</b><span>Wendie' + (S.ibmod === 'A' ? '' : ' inkl. Emilie') + '</span><b>' + nf(M.w) + '</b><span>Forskel ÷ 2</span><b>' + nf(Math.abs(M.a)) + '</b></div></div>'
+  + '<div class="ibsr"><div class="ibmh">Hvordan skal Emilies udgifter tælle?</div>' + ['A','B','C'].map(function(k){ var m = MOD[k];
+      return '<button class="ibmod' + (S.ibmod === k ? ' on' : '') + '" data-ibmod="' + k + '"><span class="ibml">' + k + '</span><span><b>' + m.t + '</b><small>' + m.s + '</small></span><span class="ibma">' + nf(Math.abs(m.a)) + '<small>' + (m.a >= 0 ? 'RK → WP' : 'WP → RK') + '</small></span></button>'; }).join('')
+  + '<p class="ibnote">Team (' + nf(I.P.TEAM.sum) + ' kr.) er firmaets og tæller ikke med. Udbyttet står for sig nederst.' + (antM ? ' <b>' + antM + ' udgifter er ikke placeret endnu</b>, så tallet er ikke endeligt.' : '') + '</p></div></div>'
+  /* personerne */
+  + '<div class="ibtiles">' + tile('WP', 'Wendie', W, I.P.WEN.n + ' poster · med Emilie ' + nf(W + Eeg + Ewe))
+  + tile('RK', 'Rasmus', R, I.P.RAS.n + ' poster')
+  + tile('EP', 'Emilie', Eeg + Ewe, 'egne ' + nf(Eeg) + ' · halvdel af fælles ' + nf(Ewe))
+  + tile('TEAM', 'Team', I.P.TEAM.sum, I.P.TEAM.n + ' poster · firmaets') + '</div>'
+  /* værktøjslinjen */
+  + '<div class="ibbar"><input class="f" id="ibq" placeholder="Søg i tekst, rejse eller beløb" value="' + esc(S.ibq) + '" style="flex:1;min-width:200px">'
+  + '<span class="seg">' + [['alle','Alle'],['WP','WP'],['RK','RK'],['EP','EP'],['TEAM','Team'],['WE50','WP+EP'],['WR50','WP+RK']].concat(antM ? [['mangler','Ikke placeret']] : []).map(function(b){ var n = tael(b[0]); return '<button data-ibf="' + b[0] + '" class="' + (S.ibf === b[0] ? 'on' : '') + '">' + b[1] + ' <span class="dim">' + n + '</span></button>'; }).join('') + '</span>'
+  + '<button class="btn l" data-iballe="' + (gn.every(function(g){ return S.ibaab[g.n]; }) ? '0' : '1') + '">' + (gn.every(function(g){ return S.ibaab[g.n]; }) ? 'Luk alle' : 'Åbn alle') + '</button></div>'
+  + '<datalist id="ibturl">' + turListe.map(function(t){ return '<option value="' + esc(t) + '">'; }).join('') + '</datalist>'
+  /* rejserne */
+  + (gn.length ? gn.map(function(g){ var aab = auto || S.ibaab[g.n] || g.n === 'Ikke placeret endnu';
+      return '<div class="ibtur' + (g.n === 'Ikke placeret endnu' ? ' ibwarn' : '') + '"><button class="ibh" data-ibtg="' + esc(g.n) + '" aria-expanded="' + aab + '"><span class="ibch">' + (aab ? '▾' : '▸') + '</span>'
+        + '<span class="ibn"><b>' + esc(g.n) + '</b><small>' + g.l.length + ' udgifter · ' + (g.fra === g.til ? fd(g.fra) : fd(g.fra) + ' – ' + fd(g.til)) + '</small></span>'
+        + '<span class="ibcs">' + chips(g.l) + '</span><span class="ibsum">' + nf(g.b) + '</span></button>'
+        + (aab ? '<div class="ibl"><div class="ibr ibhd"><span>Dato</span><span>Hvad er købt</span><span>Rejse</span><span>Placering</span><span style="text-align:right">Kr.</span></div>' + g.l.map(raekke).join('') + '</div>' : '') + '</div>'; }).join('')
+    : '<div class="card"><p class="note">Ingen udgifter passer på søgningen.</p></div>')
+  + (antA ? '<p class="note">' + antA + ' udgifter har en anden fordeling end de seks valg (fx en tredeling). Vælg en placering for at rette dem.</p>' : '')
+  /* mellemregning og udbytte */
+  + '<div class="grid g2"><div class="card"><div class="ch"><span class="t">Udbytte for 2025</span><span class="s">Udbetalt 29. juni</span></div>'
   + udb.map(function(l){ return '<div style="display:flex;justify-content:space-between;gap:12px;padding:7px 0;border-top:1px solid var(--line);font-size:13px"><span>' + esc(l.t.slice(0, 54)) + '</span><b>' + nf2(-l.dkk) + '</b></div>'; }).join('')
-  + '<p class="note">Løn pr. person kan ikke vises endnu: «Lønoverførsel» er en samlet nettoløn til Wendie og Emilie.</p></div></div>'
-  + '<div class="card ph" style="color:var(--ink)"><div class="ch"><span class="t">Rejseudgifter uden person</span><span class="c">' + ml.length + '</span><span class="s">Konto 2770, 2750 og 2241 · hele ' + AAR + '</span></div>'
-  + (ml.length ? ml.map(function(l){ return linje(l.d, String(l.t || '').replace(/^DBT\./, '').slice(0, 70), -l.dkk, 'konto ' + String(l.gl || '').replace('?', '') + ' · linje ' + l.i); }).join('') : '<p class="note">Alle er fordelt.</p>')
-  + '</div>'
+  + '<div style="display:flex;justify-content:space-between;padding:9px 0 0;border-top:1px solid #dcd8ea;font-size:13px"><span>Wendie ' + nf2(I.udb.WEN) + ' · Rasmus ' + nf2(I.udb.RAS) + '</span><b>Forskel ' + nf2(I.udb.RAS - I.udb.WEN) + '</b></div></div>'
+  + '<div class="card"><div class="ch"><span class="t">Mellemregning og udlæg</span><span class="s">Konto 6860</span></div>'
+  + mel.map(function(l){ return '<div style="display:flex;justify-content:space-between;gap:12px;padding:7px 0;border-top:1px solid var(--line);font-size:13px"><span>' + fd(l.d) + ' · ' + esc(l.t.slice(0, 50)) + '</span><b class="' + (l.dkk < 0 ? 'bad' : 'good') + '">' + nf(l.dkk) + '</b></div>'; }).join('')
+  + '<div style="display:flex;justify-content:space-between;padding:9px 0 0;border-top:1px solid #dcd8ea;font-weight:700"><span>Netto</span><span>' + nf(sum(mel, function(l){ return l.dkk; })) + '</span></div></div></div>'
   + '</div>';
 }
 
@@ -1620,6 +1710,11 @@ INDRE.addEventListener('click', function(ev){
   e = ev.target.closest('[data-busik]'); if(e){ S.busik = e.dataset.busik === '1'; S.bbilag = false; S.blim = 80; return tegn(true); }
   e = ev.target.closest('[data-bacc]'); if(e){ S.bacc = e.dataset.bacc; S.blim = 80; return tegn(true); }
   e = ev.target.closest('[data-afk]'); if(e){ S.afk = e.dataset.afk; return tegn(true); }
+  /* R1135: interne balancer */
+  e = ev.target.closest('[data-ibmod]'); if(e){ S.ibmod = e.dataset.ibmod; return tegn(true); }
+  e = ev.target.closest('[data-ibf]'); if(e){ S.ibf = e.dataset.ibf; return tegn(true); }
+  e = ev.target.closest('[data-ibtg]'); if(e){ S.ibaab = S.ibaab || {}; S.ibaab[e.dataset.ibtg] = !S.ibaab[e.dataset.ibtg]; return tegn(true); }
+  e = ev.target.closest('[data-iballe]'); if(e){ var ja = e.dataset.iballe === '1'; S.ibaab = {}; if(ja) (D.vbp || []).forEach(function(x){ S.ibaab[x.tur || 'Uden rejse'] = true; }); return tegn(true); }
     e = ev.target.closest('[data-luk]'); if(e){ var x = D.afk.find(function(q){ return q.id === e.dataset.luk; }), ta = INDRE.querySelector('[data-svar="' + x.id + '"]');
     var gl = { status: x.status, svar: x.svar }; if(x.status === 'aaben'){ if(!ta.value.trim()) return toast('Skriv, hvordan punktet blev afklaret, før du lukker det.'); x.svar = ta.value.trim(); x.status = 'lukket'; } else x.status = 'aaben'; tegn(true); return API.gemAfk(x).then(function(fejl){ if(fejl){ x.status = gl.status; x.svar = gl.svar; tegn(true); toast('Ikke gemt: ' + fejl); } else toast(x.status === 'lukket' ? 'Lukket og gemt.' : 'Åbnet igen.'); }); }
   e = ev.target.closest('[data-rejse]'); if(e) return API.rejse(e.dataset.rejse) || toast('Rejsen ' + e.dataset.rejse + ' findes ikke i Panda endnu.');
@@ -1629,13 +1724,21 @@ INDRE.addEventListener('change', function(ev){
   if(e.dataset.dreg != null){ var x = D.dol[+e.dataset.dreg]; if(!x) return; var fr = { r: x.registreret, a: x.registreret_af, t: x.registreret_at }, ja = e.checked;
     x.registreret = ja; x.registreret_af = ja ? hvem() : null; x.registreret_at = ja ? new Date().toISOString() : null; tegn(true);
     return API.gemDolphin(x, ja).then(function(fejl){ if(fejl){ x.registreret = fr.r; x.registreret_af = fr.a; x.registreret_at = fr.t; tegn(true); toast('Ikke gemt: ' + fejl); } else toast(ja ? x.ref_no + ' er krydset af — den tjekkes mod næste Dolphin-rapport.' : x.ref_no + ' er sat tilbage på listen.'); }); }
+  if(e.dataset.ibplac != null || e.dataset.ibart != null || e.dataset.ibtur != null){
+    var li = +(e.dataset.ibplac || e.dataset.ibart || e.dataset.ibtur), har = (D.vbp || []).some(function(x){ return x.i === li; });
+    var pl = e.dataset.ibplac != null ? e.value : null, tu = e.dataset.ibtur != null ? e.value.trim() : null, ar = e.dataset.ibart != null ? e.value.trim() : null;
+    if(pl === null && !har){ toast('Vælg først en placering for linjen — så gemmes teksten og rejsen med.'); return; }
+    if(pl === '' || pl === 'ANDET') return;
+    if(pl !== null && !har){ var rw = e.closest('.ibr'); if(rw){ var a1 = rw.querySelector('[data-ibart]'), t1 = rw.querySelector('[data-ibtur]'); ar = a1 ? a1.value.trim() : null; tu = t1 ? t1.value.trim() : null; } }
+    e.disabled = true;
+    return API.gemPlacering(li, pl, tu, ar).then(function(fejl){ e.disabled = false; if(fejl){ toast('Ikke gemt: ' + fejl); return tegn(true); } toast(pl ? 'Placeringen er gemt, og balancen er regnet om.' : 'Gemt.'); tegn(true); }); }
   if(e.dataset.rdato != null){ if(e.value){ S.rdato = e.value; S.rlim = 60; tegn(true); } return; }
   if(e.dataset.vp != null){ S.vpst[e.dataset.vp] = e.value; toast('Status er kun markeret på din skærm — den gemmes ikke endnu.'); return tegn(true); }
   if(e.dataset.bf){ var l = D.bank.find(function(x){ return x.i === +e.dataset.i; }), bf = e.dataset.bf, foer = l[bf], ny = e.value.trim() || null; if((foer || null) === ny) return; if(bf === 'kat' && !KAT[ny]){ e.value = foer; return; } l[bf] = ny; l.ret = true; MODEL = {}; tegn(true); return API.gemLinje(l, bf, ny).then(function(fejl){ if(fejl){ l[bf] = foer; MODEL = {}; tegn(true); toast('Rettelsen blev ikke gemt: ' + fejl); } else toast('Gemt.'); }); }
   var m = { levval: 'levVal', bacc: 'bacc', bkat: 'bkat', bmon: 'bmon' }[e.id]; if(m){ S[m] = e.value; S.blim = 80; return tegn(true); }
 });
 var sog = 0;
-INDRE.addEventListener('input', function(ev){ var e = ev.target; if(e.id !== 'bq') return; S.bq = e.value; S.blim = 80;
+INDRE.addEventListener('input', function(ev){ var e = ev.target; if(e.id === 'ibq'){ S.ibq = e.value; clearTimeout(sog); sog = setTimeout(function(){ tegn(true); var n = $('ibq'); if(n){ n.focus(); try { n.setSelectionRange(n.value.length, n.value.length); } catch(_){} } }, 240); return; } if(e.id !== 'bq') return; S.bq = e.value; S.blim = 80;
   clearTimeout(sog); sog = setTimeout(function(){ tegn(true); var n = $('bq'); if(n){ n.focus(); try { n.setSelectionRange(n.value.length, n.value.length); } catch(_){} } }, 240); });
 
 
@@ -1723,6 +1826,15 @@ async function aabn(){
     datoTekst: UGE[nu.getDay()] + ' ' + nu.getDate() + '. ' + MND[nu.getMonth()] + ' · Økonomi',
     sk: () => ROD && ROD.querySelector('.m8html'),
     gemLinje, gemAfk, gemDolphin,
+    /* R1135: placering, rejse og tekst pr. udgift — alle personrækker for linjen skrives samlet i databasen */
+    gemPlacering: async (linje, plac, tur, art) => {
+      const r = await db.rpc('vk_intern_placer', { p_aar: AAR, p_linje: linje, p_plac: plac || null, p_tur: tur || null, p_art: art || null });
+      if(r.error) return r.error.message;
+      const v = await db.from('vk_bank_person').select('linje_nr,person,andel,beloeb_dkk,gruppe,art,tur').eq('aar', AAR).order('linje_nr');
+      if(v.error) return 'gemt, men siden kunne ikke hente de nye tal: ' + v.error.message;
+      D.vbp = (v.data || []).map(x => ({ i: x.linje_nr, person: x.person, andel: tal(x.andel), b: +x.beloeb_dkk || 0, gruppe: x.gruppe || '', art: x.art || '', tur: x.tur || '' }));
+      return null;
+    },
     rejse: ref => { const x = D.rejser.find(q => q.ref_no === ref); if(!x || !x.trip_id || typeof viewTrip !== 'function') return false; const id = x.trip_id; luk(); viewTrip(id); return true; }
   });
 }
