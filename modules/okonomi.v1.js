@@ -30,7 +30,7 @@
    samme måneder; den løbende måned vises som forventet. Resten af året skønnes som seneste hele måned (Wendie 06.12.2026). */
 window.PandaOkonomi = (function(){
 'use strict';
-const VERSION = 'okonomi v1.27';
+const VERSION = 'okonomi v1.28';
 const AAR = 2026;
 let VAERT = null, ROD = null, INDRE = null, OBS = null, LAESER = false, APP = null, GEMT_S = null, D = null;
 
@@ -1390,12 +1390,10 @@ function sEjere(){
     : '<div class="card"><p class="note">Ingen udgifter passer på søgningen.</p></div>')
   + (antA ? '<p class="note">' + antA + ' udgifter har en anden fordeling end de seks valg (fx en tredeling). Vælg en placering for at rette dem.</p>' : '')
   /* mellemregning og udbytte */
-  + '<div class="grid g2"><div class="card"><div class="ch"><span class="t">Udbytte for 2025</span><span class="s">Udbetalt 29. juni</span></div>'
+  + '<div class="grid"><div class="card"><div class="ch"><span class="t">Udbytte for 2025</span><span class="s">Udbetalt 29. juni</span></div>'
   + udb.map(function(l){ return '<div style="display:flex;justify-content:space-between;gap:12px;padding:7px 0;border-top:1px solid var(--line);font-size:13px"><span>' + esc(l.t.slice(0, 54)) + '</span><b>' + nf2(-l.dkk) + '</b></div>'; }).join('')
   + '<div style="display:flex;justify-content:space-between;padding:9px 0 0;border-top:1px solid #dcd8ea;font-size:13px"><span>Wendie ' + nf2(I.udb.WEN) + ' · Rasmus ' + nf2(I.udb.RAS) + '</span><b>Forskel ' + nf2(I.udb.RAS - I.udb.WEN) + '</b></div></div>'
-  + '<div class="card"><div class="ch"><span class="t">Mellemregning og udlæg</span><span class="s">Konto 6860</span></div>'
-  + mel.map(function(l){ return '<div style="display:flex;justify-content:space-between;gap:12px;padding:7px 0;border-top:1px solid var(--line);font-size:13px"><span>' + fd(l.d) + ' · ' + esc(l.t.slice(0, 50)) + '</span><b class="' + (l.dkk < 0 ? 'bad' : 'good') + '">' + nf(l.dkk) + '</b></div>'; }).join('')
-  + '<div style="display:flex;justify-content:space-between;padding:9px 0 0;border-top:1px solid #dcd8ea;font-weight:700"><span>Netto</span><span>' + nf(sum(mel, function(l){ return l.dkk; })) + '</span></div></div></div>'
+  + '</div>'
   + '</div>';
 }
 
