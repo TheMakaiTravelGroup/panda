@@ -30,7 +30,7 @@
    samme måneder; den løbende måned vises som forventet. Resten af året skønnes som seneste hele måned (Wendie 06.12.2026). */
 window.PandaOkonomi = (function(){
 'use strict';
-const VERSION = 'okonomi v1.34';
+const VERSION = 'okonomi v1.35';
 const AAR = 2026;
 let VAERT = null, ROD = null, INDRE = null, OBS = null, LAESER = false, APP = null, GEMT_S = null, D = null;
 
@@ -285,17 +285,14 @@ button.ka[aria-expanded=true]{background:#f6f4fc;border-radius:12px;border-top-c
 .ibmtab{overflow-x:auto}.ibmtab table{width:100%;border-collapse:collapse;font-size:13.5px}.ibmtab th{font:600 10.5px/1.2 Inter;letter-spacing:.1em;text-transform:uppercase;color:var(--ink3);text-align:left;padding:8px 10px;border-bottom:1px solid var(--line)}
 .ibmtab td{padding:9px 10px;border-bottom:1px solid var(--line)}.ibmtab .n{text-align:right;font-variant-numeric:tabular-nums}.ibmtab tfoot td{font-weight:700;border-bottom:0;border-top:2px solid #dcd8ea}
 .ibmrow{cursor:pointer}.ibmrow:hover td{background:#faf9fe}.ibmdet td{padding:0 6px 10px;background:#fbfaff}.ibmdet .ibr:first-child{border-top:0}
-.ibpk{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;align-items:start}
-.ibpb{border:1px solid var(--line);border-radius:16px;padding:14px 14px 8px;background:#fff;min-width:0}
-.ibph{display:flex;justify-content:space-between;align-items:center;gap:8px;padding-bottom:10px;margin-bottom:2px;border-bottom:1px solid var(--line)}.ibph>b{font:700 21px/1.1 'Inter Tight';letter-spacing:-.02em;white-space:nowrap}
-.ibpo{font-size:10.5px;letter-spacing:.12em;text-transform:uppercase;font-weight:700;color:var(--ink3);padding:12px 2px 4px}
+.ibpk{display:grid;gap:12px}
+.ibpb{border:1px solid var(--line);border-radius:16px;padding:4px 18px;background:#fff;min-width:0}
+.ibph{all:unset;box-sizing:border-box;cursor:pointer;display:grid;grid-template-columns:14px auto minmax(0,1fr) auto;gap:12px;align-items:center;width:100%;padding:14px 0}.ibph>b{font:700 22px/1.1 'Inter Tight';letter-spacing:-.02em;white-space:nowrap}.ibph .ibtk{font-size:15px;color:var(--ink)}
+.ibpo{font-size:10.5px;letter-spacing:.12em;text-transform:uppercase;font-weight:700;color:var(--ink3);padding:12px 2px 4px;border-top:1px solid var(--line)}
 .ibpg{border-top:1px solid var(--line)}.ibpo+.ibpg{border-top:0}
-.ibpgh{all:unset;box-sizing:border-box;cursor:pointer;display:grid;grid-template-columns:14px minmax(0,1fr) auto;gap:8px;align-items:start;width:100%;padding:9px 2px;font-size:13px}.ibpgh:hover{background:#faf9fe}
-.ibpgh>b{font-weight:600;white-space:nowrap;font-variant-numeric:tabular-nums}.ibpn{min-width:0;line-height:1.3;font-weight:500}.ibpn small{display:block;font-size:11.5px;font-weight:400;color:var(--ink3);margin-top:1px}
-.ibpl{background:#fbfaff;border-radius:10px;padding:2px 8px;margin:0 0 8px}
-.ibpr{display:grid;grid-template-columns:44px minmax(0,1fr) auto;gap:8px;align-items:start;padding:7px 0;font-size:12.5px;border-top:1px solid var(--line)}.ibpr:first-child{border-top:0}
-.ibpr .ibd{font-size:11.5px;color:var(--ink3);white-space:nowrap}.ibpr>b{font-weight:500;white-space:nowrap;font-variant-numeric:tabular-nums}.ibpt{min-width:0;line-height:1.35;overflow-wrap:anywhere}.ibpt small{display:block;font-size:11px;color:var(--ink3)}
-@media (max-width:1100px){.ibpk{grid-template-columns:repeat(2,minmax(0,1fr))}}@media (max-width:640px){.ibpk{grid-template-columns:1fr}}
+.ibpgh{all:unset;box-sizing:border-box;cursor:pointer;display:grid;grid-template-columns:14px auto minmax(0,1fr) 110px;gap:12px;align-items:center;width:100%;padding:11px 2px;font-size:14px}.ibpgh:hover,.ibph:hover{background:#faf9fe}
+.ibpgh>b{font-weight:600;white-space:nowrap;text-align:right;font-variant-numeric:tabular-nums}.ibpn{font-weight:500}
+.ibpl{background:#fbfaff;border-radius:12px;padding:0 10px;margin:0 0 10px}.ibpl .ibr:first-child{border-top:0}
 .ibmm{border-top:1px solid var(--line)}.ibmm0{display:flex;justify-content:space-between;padding:11px 4px;font-size:13.5px;color:var(--ink3)}
 .ibmh2{all:unset;box-sizing:border-box;cursor:pointer;display:grid;grid-template-columns:18px 100px auto minmax(0,1fr) auto;gap:12px;align-items:center;width:100%;padding:11px 4px}.ibmh2:hover{background:#faf9fe}
 .ibrm{grid-template-columns:58px minmax(0,1fr) 200px 110px 104px}.ibrm .ibt b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -1409,15 +1406,17 @@ function sEjere(){
       var keys = Object.keys(G).sort(S.ibpv === 'md' ? function(x, y){ return +x - +y; } : function(x, y){ var rx = /20\d\d/.test(x), ry = /20\d\d/.test(y);
         return rx !== ry ? (rx ? -1 : 1) : rx ? (foerst[x] < foerst[y] ? -1 : foerst[x] > foerst[y] ? 1 : 0) : x.localeCompare(y, 'da'); });
       var farve = FV[PK[pk][0]], sidsteRejse = null;
-      return '<div class="ibpb"><div class="ibph"><span class="ibtk"><i style="background:' + farve + '">' + PLK[PK[pk][0]] + '</i>' + PK[pk][1] + '</span><b>' + nf(tot1) + '</b></div>'
-        + (keys.length ? keys.map(function(k){ var a = G[k].slice().sort(function(p1, p2){ return p1.l.d < p2.l.d ? -1 : p1.l.d > p2.l.d ? 1 : p1.x.i - p2.x.i; }), ok = 'P:' + pk + ':' + S.ibpv + ':' + k, aab = !!S.ibmo[ok];
+      var lukket = !!S.ibmo['PBL:' + pk];
+      return '<div class="ibpb"><button class="ibph" data-ibmo="PBL:' + pk + '" aria-expanded="' + !lukket + '"><span class="ibch">' + (lukket ? '▸' : '▾') + '</span><span class="ibtk"><i style="background:' + farve + '">' + PLK[PK[pk][0]] + '</i>' + PK[pk][1] + '</span><span class="dim" style="font-size:12.5px">' + me.length + ' udgifter · ' + keys.length + (S.ibpv === 'md' ? ' måneder' : ' rejser og kategorier') + '</span><b>' + nf(tot1) + '</b></button>'
+        + (lukket ? '' : keys.length ? keys.map(function(k){ var a = G[k].slice().sort(function(p1, p2){ return p1.l.d < p2.l.d ? -1 : p1.l.d > p2.l.d ? 1 : p1.x.i - p2.x.i; }), ok = 'P:' + pk + ':' + S.ibpv + ':' + k, aab = !!S.ibmo[ok];
             var erRejse = S.ibpv === 'tur' && /20\d\d/.test(k), ov = '';
             if(S.ibpv === 'tur' && sidsteRejse !== erRejse){ ov = '<div class="ibpo">' + (erRejse ? 'Rejser' : 'Øvrigt') + '</div>'; sidsteRejse = erRejse; }
-            return ov + '<div class="ibpg"><button class="ibpgh" data-ibmo="' + esc(ok) + '" aria-expanded="' + aab + '"><span class="ibch">' + (aab ? '▾' : '▸') + '</span><span class="ibpn">' + esc(S.ibpv === 'md' ? MNAVN[+k] : k) + '<small>' + a.length + (a.length === 1 ? ' udgift' : ' udgifter') + '</small></span><b>' + nf(sum(a, function(r){ return r.x.b; })) + '</b></button>'
+            return ov + '<div class="ibpg"><button class="ibpgh" data-ibmo="' + esc(ok) + '" aria-expanded="' + aab + '"><span class="ibch">' + (aab ? '▾' : '▸') + '</span><span class="ibpn">' + esc(S.ibpv === 'md' ? MNAVN[+k] : k) + '</span><span class="dim" style="font-size:12.5px">' + a.length + (a.length === 1 ? ' udgift' : ' udgifter') + '</span><b>' + nf(sum(a, function(r){ return r.x.b; })) + '</b></button>'
               + (aab ? '<div class="ibpl">' + a.map(function(r){ var c = r.p ? r.p.plac : '', halv = /50$/.test(c);
-                  return '<div class="ibpr"><span class="ibd">' + fd(r.l.d) + '</span><span class="ibpt">' + esc((r.p && r.p.navn) || r.x.art || (r.p && r.p.bt) || '') + (S.ibpv === 'md' && r.x.tur ? '<small>' + esc(r.x.tur) + '</small>' : '') + (halv ? '<small>½ af ' + nf2(r.p.b) + ' · ' + (PLK[c] || c) + '</small>' : '') + '</span><b>' + nf2(r.x.b) + '</b></div>'; }).join('') + '</div>' : '') + '</div>'; }).join('')
+                  return '<div class="ibr ibrm"><span class="ibd">' + fd(r.l.d) + '</span><span class="ibt"><b style="font-weight:500">' + esc((r.p && r.p.navn) || r.x.art || '') + '</b><small>' + esc((r.p && r.p.bt) || '').slice(0, 80) + ' · linje ' + r.x.i + '</small></span><span class="dim" style="font-size:12.5px">' + esc(S.ibpv === 'md' ? (r.x.tur || '') : '') + '</span>'
+                    + '<span class="ibc" style="justify-self:start"><i style="background:' + (FV[c] || '#b3afc8') + '"></i>' + (PLK[c] || c) + (halv ? ' · ½ af ' + nf2(r.p.b) : '') + '</span><span class="ibb"><b>' + nf2(r.x.b) + '</b></span></div>'; }).join('') + '</div>' : '') + '</div>'; }).join('')
           : '<p class="note">Ingen udgifter.</p>') + '</div>'; }).join('') + '</div>'
-      + '<p class="note" style="margin-top:10px">Klik på en ' + (S.ibpv === 'md' ? 'måned' : 'rejse eller kategori') + ' for at se linjerne. Beløbene er hver persons andel. Placeringen ændres i listen længere nede.</p>';
+      + '<p class="note" style="margin-top:10px">Klik på en person eller en ' + (S.ibpv === 'md' ? 'måned' : 'rejse eller kategori') + ' for at folde ind og ud. Beløbene er hver persons andel. Placeringen ændres i listen længere nede.</p>';
   }
   var mdHtml = '<div class="card" id="ibmd"><div class="ch"><span class="t">Hver for sig</span><span class="s">Hvad hver af os har brugt — pr. rejse og kategori eller måned for måned</span><span class="r"><span class="seg">'
     + [['tur','Rejser og kategorier'],['md','Måned for måned'],['tabel','Tabel · alle fire']].map(function(b){ return '<button data-ibpv="' + b[0] + '" class="' + (S.ibpv === b[0] ? 'on' : '') + '">' + b[1] + '</button>'; }).join('') + '</span></span></div>' + mdKort + '</div>';
@@ -1987,7 +1986,7 @@ INDRE.addEventListener('click', function(ev){
   e = ev.target.closest('[data-ibdclose]'); if(e){ S.ibdk = null; return tegn(true); }
   e = ev.target.closest('[data-ibdsave]'); if(e){ var uu2 = (S.ibdu[S.ibdi] || []).filter(function(x){ return x.beloeb !== '' && +x.beloeb !== 0; }).map(function(x){ return { tekst: x.tekst || '', tur: x.tur || '', plac: x.plac, beloeb: +x.beloeb }; });
     e.disabled = true; return API.gemDele(S.ibdi, uu2).then(function(fejl){ if(fejl){ toast('Ikke gemt: ' + fejl); e.disabled = false; return; } toast('Opdelingen er gemt — hver del står nu under sin egen rejse.'); S.ibdk = null; tegn(true); }); }
-  e = ev.target.closest('[data-ibtp]'); if(e){ if(S.ibpv === 'tabel') S.ibpv = 'tur'; tegn(true); var md = $('ibmd'); if(md && md.scrollIntoView) md.scrollIntoView({ behavior: 'smooth', block: 'start' }); return; }
+  e = ev.target.closest('[data-ibtp]'); if(e){ if(S.ibpv === 'tabel') S.ibpv = 'tur'; S.ibmo = S.ibmo || {}; S.ibmo['PBL:' + e.dataset.ibtp] = false; tegn(true); var md = $('ibmd'); if(md && md.scrollIntoView) md.scrollIntoView({ behavior: 'smooth', block: 'start' }); return; }
   e = ev.target.closest('[data-ibpv]'); if(e){ S.ibpv = e.dataset.ibpv; return tegn(true); }
   e = ev.target.closest('[data-ibmp]'); if(e){ S.ibmp = e.dataset.ibmp; return tegn(true); }
   e = ev.target.closest('[data-ibmo]'); if(e){ S.ibmo = S.ibmo || {}; S.ibmo[e.dataset.ibmo] = !S.ibmo[e.dataset.ibmo]; return tegn(true); }
