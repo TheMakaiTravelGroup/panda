@@ -30,7 +30,7 @@
    samme måneder; den løbende måned vises som forventet. Resten af året skønnes som seneste hele måned (Wendie 06.12.2026). */
 window.PandaOkonomi = (function(){
 'use strict';
-const VERSION = 'okonomi v1.30';
+const VERSION = 'okonomi v1.31';
 const AAR = 2026;
 let VAERT = null, ROD = null, INDRE = null, OBS = null, LAESER = false, APP = null, GEMT_S = null, D = null;
 
@@ -351,7 +351,7 @@ function byg(b, r, bu, a, g, ref, tr, nbl, er, live, vbp){
   if(mangler.length) throw new Error('Referencedata mangler i vk_reference: ' + mangler.join(', '));
   return {
     bank: b.map(l => ({ id: l.id, i: l.linje_nr, k: l.konto_kode, d: l.dato, t: l.tekst, b: tal(l.beloeb), v: l.valuta, dkk: tal(l.beloeb_dkk),
-        s: l.dkk_kilde === 'fast kurs (skøn)' ? 1 : 0, ks: l.dkk_kilde || '', kat: l.kategori, gl: l.gl_konto, p: l.person, r: (l.rejser && l.rejser.length) ? l.rejser : null,
+        s: l.dkk_kilde === 'fast kurs (skøn)' ? 1 : 0, ks: l.dkk_kilde || '', kat: l.kategori, gl: l.gl_konto, uk: /^uklart/i.test(l.note || '') ? String(l.note).replace(/^uklart:\s*/i, '').split(' · ')[0] : '', p: l.person, r: (l.rejser && l.rejser.length) ? l.rejser : null,
         bl: l.bilag_fil ? stamme(l.bilag_fil) : l.econ_bilag ? (l.econ_match === 'ca' ? '≈ ' : '') + 'e-conomic ' + l.econ_bilag : null,
         fil: l.bilag_fil || null, eb: l.econ_bilag || null, ret: !!l.rettet_at, mk: l.moms_kode || null, mv: tal(l.moms_dkk) || 0 }))
       .sort((x, y) => x.i - y.i),
@@ -594,7 +594,7 @@ function intern(){
     p.sum += x.b; p.n++; p.linjer.push({ d: l.d || '', t: l.t || '', b: x.b, art: x.art, gruppe: x.gruppe, tur: x.tur, andel: x.andel });
     if(l.d && l.d > sidste) sidste = l.d; });
   var udb = { WEN: 0, RAS: 0 }; D.bank.forEach(function(l){ if(l.kat !== 'udbytte') return; if(/ RK /.test(l.t)) udb.RAS -= l.dkk; else if(/ WP /.test(l.t)) udb.WEN -= l.dkk; });
-  var mangler = D.bank.filter(function(l){ var g = String(l.gl || ''); return !har[l.i] && l.p !== 'DRIFT' && l.dkk < 0 && ((l.kat === 'drift' && /^(2770|2750|2241)/.test(g)) || (l.kat === 'leverandoer' && /^2770/.test(g))); });
+  var mangler = D.bank.filter(function(l){ var g = String(l.gl || ''); return !har[l.i] && l.p !== 'DRIFT' && l.dkk < 0 && ((l.kat === 'drift' && /^(2770|2750|2241)/.test(g)) || (l.kat === 'leverandoer' && /^2770/.test(g)) || (l.kat === 'drift' && !!l.uk)); });
   return { P: o, udb: udb, sidste: sidste, diff: o.RAS.sum - o.WEN.sum, mangler: mangler };
 }
 function saer(x){ return +x.omkostning_dkk < 0 || +x.db_dkk < 0 || (+x.omsaetning_dkk > 0 && +x.db_dkk / +x.omsaetning_dkk > 0.5); }
@@ -1314,7 +1314,7 @@ function sEjere(){
       + '<span class="ibt"><input class="ibin" data-ibart="' + key + '" value="' + esc(p.plac ? p.navn : p.art) + '" placeholder="' + esc(p.bt.slice(0, 60)) + '" aria-label="Hvad er købt" title="Ret teksten, så den siger, hvad der er købt">'
       + (p.del
         ? '<small class="ibsm"><span class="ibdtag">Del ' + p.del + ' af ' + p.nd + '</span><span class="ibsmt">af én betaling på ' + nf2(-(l.dkk || 0)) + ' kr.</span><a class="ibdlink" data-ibvis="' + p.k + '">' + (S.ibvis === p.k ? 'Skjul betalingen ▾' : 'Vis hele betalingen ▸') + '</a></small>'
-        : '<small class="ibsm"><span class="ibsmt">' + esc(p.bt.slice(0, 80)) + (p.val ? ' · ' + esc(p.val) : '') + ' · linje ' + p.i + '</span>' + (p.plac !== 'DRIFT' && l.kat !== 'leverandoer' ? '<a class="ibdlink" data-ibdel="' + p.i + '" data-ibdk="' + p.k + '">Del op</a>' : '') + '</small>') + '</span>'
+        : '<small class="ibsm"><span class="ibsmt">' + esc(p.bt.slice(0, 80)) + (p.val ? ' · ' + esc(p.val) : '') + ' · linje ' + p.i + (ubek && l.uk ? ' · <b>Uafklaret:</b> ' + esc(l.uk) : '') + '</span>' + (p.plac !== 'DRIFT' && l.kat !== 'leverandoer' ? '<a class="ibdlink" data-ibdel="' + p.i + '" data-ibdk="' + p.k + '">Del op</a>' : '') + '</small>') + '</span>'
       + '<input class="ibin ibtu" data-ibtur="' + key + '" list="ibturl" value="' + esc(p.tur) + '" placeholder="Rejse / område" aria-label="Rejse">'
       + '<span class="ibsw" style="--c:' + FV[p.plac] + '"><select class="ibsel" data-ibplac="' + key + '" aria-label="Placering">'
       + (ubek ? '<option value="" selected>Vælg …</option>' : '') + (p.plac === 'ANDET' ? '<option value="ANDET" selected>Anden fordeling</option>' : '')
