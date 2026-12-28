@@ -30,7 +30,7 @@
    samme måneder; den løbende måned vises som forventet. Resten af året skønnes som seneste hele måned (Wendie 06.12.2026). */
 window.PandaOkonomi = (function(){
 'use strict';
-const VERSION = 'okonomi v1.36';
+const VERSION = 'okonomi v1.37';
 const AAR = 2026;
 let VAERT = null, ROD = null, INDRE = null, OBS = null, LAESER = false, APP = null, GEMT_S = null, D = null;
 
@@ -398,7 +398,7 @@ async function rejserLive(){
 }
 async function hent(){
   const en = (q) => q.then(x => { if(x.error) throw new Error(x.error.message); return x.data || []; });
-  const [b, rl, bu, a, g, ref, tr, nbl, er, vbp, kg, bsk, fb, bsp, kfo, kko] = await Promise.all([
+  const [b, rl, bu, a, g, ref, tr, nbl, er, vbp, kg, bsk, fb, bsp, kfo, kko, kku] = await Promise.all([
     alle('vk_bank_aar', 'linje_nr'),
     rejserLive(),
     en(db.from('vk_budget').select('*').eq('aar', AAR)),
@@ -418,7 +418,9 @@ async function hent(){
     /* R1137: kontrolsiden — bankens egen saldo pr. konto, fordelingen del for del, kortbetalinger undervejs */
     db.from('bank_saldo_punkt').select('konto_kode,dato,saldo,kilde_fil').order('dato').then(x => x.error ? [] : (x.data || []), () => []),
     db.from('v_kontrol_fordeling').select('linje_nr,dato,kategori,ref_no,beloeb_dkk,metode,note,har_rejse,afrejse').order('linje_nr').range(0, 4999).then(x => x.error ? null : (x.data || []), () => null),
-    db.from('v_kontrol_kort').select('ref_no,payment_date,settled_at,amount_dkk').then(x => x.error ? null : (x.data || []), () => null)
+    db.from('v_kontrol_kort').select('ref_no,payment_date,settled_at,amount_dkk').then(x => x.error ? null : (x.data || []), () => null),
+    /* R1138: kursforskel på kundebetalinger — rejser i kroner, betalt i anden valuta */
+    db.from('v_kontrol_kundekurs').select('ref_no,payment_ref,dato,banklinje,amount_dkk,banking_deposit_dkk,kursforskel_dkk').order('dato').then(x => x.error ? [] : (x.data || []), () => [])
   ]);
   D = byg(b, rl.data, bu, a, g, ref, tr, nbl, er, rl.live, vbp);
   D.bsk = (bsk || []).map(x => ({ k: x.kode, d: x.dato, s: +x.bank_saldo, n: +x.kandidater || 1 }));
@@ -427,6 +429,7 @@ async function hent(){
   D.fordOk = !!kfo; D.kortOk = !!kko;
   D.ford = (kfo || []).map(x => ({ i: x.linje_nr, d: x.dato, kat: x.kategori, r: x.ref_no || '', b: +x.beloeb_dkk || 0, m: x.metode || '', note: x.note || '', hr: !!x.har_rejse, af: x.afrejse || '', erst: /^Erstatning/i.test(x.metode || '') }));
   D.kort = (kko || []).map(x => ({ r: x.ref_no, d: x.payment_date, s: x.settled_at || '', b: +x.amount_dkk || 0 }));
+  D.kkurs = (kku || []).map(x => ({ r: x.ref_no, d: x.dato, linje: x.banklinje || '', kunde: +x.amount_dkk || 0, bank: +x.banking_deposit_dkk || 0, b: +x.kursforskel_dkk || 0 }));
   D.forud = (fb || []).map(x => ({ a: x.art, d: x.dato, r: x.ref_no, af: x.afrejse, b: +x.beloeb_dkk || 0 }));
   D.ebal = (ref || []).filter(x => x.noegle === 'econ_balance').map(x => x.payload)[0] || null;
   D.kortgebyr = (kg || []).map(x => ({ d: x.settled_at || x.payment_date, ref: x.ref_no, b: +x.merchant_fee_dkk || 0, psp: x.psp || '' })).filter(x => x.d && String(x.d).slice(0, 4) === String(AAR));
@@ -520,7 +523,10 @@ function refKurs(til){ var net = {}; (D.forud || []).forEach(function(x){ if(x.a
 var OVR = {};
 function ovrigt(til){ if(OVR[til]) return OVR[til];
   var u = udenRejse().filter(function(x){ return !x.studie && x.d <= til; }), k = refKurs(til);
-  return (OVR[til] = { v: -(sum(u, function(x){ return x.b; }) + sum(k, function(x){ return x.b; })), uden: u, kurs: k }); }
+  /* R1138 (Wendie 26.12.2026): kursforskel på kundebetalinger — rejsen er i kroner, kunden betalte i anden valuta. Kunden er
+     krediteret rejsens kronebeløb; banken fik valutaen, som i kroner til Nationalbankens kurs på dagen er lidt mere eller mindre. */
+  var kk = (D.kkurs || []).filter(function(x){ return x.d <= til; });
+  return (OVR[til] = { v: -(sum(u, function(x){ return x.b; }) + sum(k, function(x){ return x.b; })) + sum(kk, function(x){ return x.b; }), uden: u, kurs: k, kkurs: kk }); }
 /* ═══ VEKSLING — R1136 (Wendie 25.12.2026): veksling og overførsel mellem egne konti. Linjerne står i kroner til Nationalbankens
    kurs på dagen, så summen af de interne overførsler (kategori «intern») er det, de har kostet: bankens kurs ved veksling,
    overførselsgebyrer og kursændringen, mens pengene var undervejs mellem to konti (kursgevinsten ser kun det, der står på en konto).
@@ -778,7 +784,7 @@ function sOverblik(){
   var erNu = erstatning(M.sidste), erAar = erstatning(), kNu = M.kursNu, vNu = M.veksNu || 0, oNu = M.ovrNu || 0, tot = res + erNu + kNu + vNu + oNu;
   var resA = M.sum('res','A',0,12), totA = resA + erAar + kNu + vNu + oNu, budA = akB[11];
   var nbD = harKurs() ? fd(nbSidste()) : '';
-  return '<div class="hero2"><div>' + hero('Året til nu · 1. jan – ' + fd(M.sidste) + ' · før afskrivninger og skat', mio(tot) + ' kr. i resultat.', calc([['Omsætning · ' + M.antal.afrejst + ' afrejste rejser', nf(oms)], ['− Direkte omkostninger', nf(dir)], ['= Dækningsbidrag · ' + pct(db, oms), nf(db), 'st'], ['− Løn og drift', nf(kap)], ['+ Forsikringserstatning', nf(erNu)], ['+ Kursgevinst valutakonti' + (nbD ? ' · kurs ' + nbD : ''), nf(kNu)], [(vNu <= 0 ? '− Tab' : '+ Gevinst') + ' ved veksling mellem egne konti', nf(Math.abs(vNu))], [(oNu <= 0 ? '− Kurstab' : '+ Kursgevinst') + ' og gebyr på retur og refusion', nf(Math.abs(oNu))], ['= Resultat før afskrivninger og skat', nf(tot), 'st'], ['Forventet 31.12 · ' + (M.antal.afrejst + M.antal.booket) + ' rejser, december som ' + MDR[Math.max(0, L - 1)], nf(totA), 'lt']])) + (D.rejserLive ? '' : '<p class="fk">Rejsetallene kunne ikke hentes i realtid og er fra øjebliksbilledet 18.11.</p>') + '</div>'
+  return '<div class="hero2"><div>' + hero('Året til nu · 1. jan – ' + fd(M.sidste) + ' · før afskrivninger og skat', mio(tot) + ' kr. i resultat.', calc([['Omsætning · ' + M.antal.afrejst + ' afrejste rejser', nf(oms)], ['− Direkte omkostninger', nf(dir)], ['= Dækningsbidrag · ' + pct(db, oms), nf(db), 'st'], ['− Løn og drift', nf(kap)], ['+ Forsikringserstatning', nf(erNu)], ['+ Kursgevinst valutakonti' + (nbD ? ' · kurs ' + nbD : ''), nf(kNu)], [(vNu <= 0 ? '− Tab' : '+ Gevinst') + ' ved veksling mellem egne konti', nf(Math.abs(vNu))], [(oNu <= 0 ? '− Kurstab' : '+ Kursgevinst') + ' og gebyr på kundebetalinger, retur og refusion', nf(Math.abs(oNu))], ['= Resultat før afskrivninger og skat', nf(tot), 'st'], ['Forventet 31.12 · ' + (M.antal.afrejst + M.antal.booket) + ' rejser, december som ' + MDR[Math.max(0, L - 1)], nf(totA), 'lt']])) + (D.rejserLive ? '' : '<p class="fk">Rejsetallene kunne ikke hentes i realtid og er fra øjebliksbilledet 18.11.</p>') + '</div>'
   + '<div class="glass hg"><div class="hgh"><div class="eyebrow" style="color:#d8d5ee">Resultat pr. måned før kurs · faktisk mod budget · t.kr.</div><div class="hgl"><span><i style="background:#B9A8FF"></i>Faktisk</span><span><i style="background:#F2C46B"></i>Budget</span></div></div>'
   /* R1089: hele året mod hele budgettet (før kurs) — ikke tallene til i dag mod budgettet for hele den løbende måned */
   + '<div class="hsum"><div><b>' + nf(resA + erAar) + '</b>Forventet 31.12 før kurs</div><div><b style="color:#F2C46B">' + nf(budA) + '</b>Budget ' + AAR + '</div><div><b style="color:' + (resA + erAar >= budA ? '#8ff0bd' : '#ffa2ab') + '">' + (resA + erAar >= budA ? '+' : '−') + nf(Math.abs(resA + erAar - budA)) + '</b>' + (resA + erAar >= budA ? 'over budgettet' : 'under budgettet') + '</div></div>'
@@ -890,7 +896,7 @@ function sBudget(){
   var oms = A('oms'), db = A('db'), kap = A('kap'), res = A('res'), fOms = F('oms'), fDb = F('db'), fKap = F('kap'), fRes = fDb - fKap;
   var rejser = M.antal.afrejst + M.antal.booket, lon = A('lon'), mark = sum(['2800','2801','2802','2821'], function(k){ return A(k); });
   var erN = er26 ? erstatning(M.sidste) : 0, erA = er26 ? erstatning() : 0, smN = MDR[Math.max(0, M.LM - 1)];
-  var h1 = er26 ? hero('Budget & resultat ' + Y + ' · kun ejere', mio(fRes + erN + M.kursNu + M.veksNu + M.ovrNu) + ' kr. i dag — ' + mio(res + erA + M.kursNu + M.veksNu + M.ovrNu) + ' forventet før skat.', calc([['Realiseret til ' + fd(M.sidste), nf(fRes)], ['+ Booket · solgt, ikke afrejst', nf(M.sum('res','B',0,12))], ['+ Skøn · resten af året som ' + smN, nf(M.sum('res','K',0,12))], ['= Forventet resultat før kurs', nf(res), 'st'], ['+ Forsikringserstatning', nf(erA)], ['+ Kursgevinst valutakonti', nf(M.kursNu)], [(M.veksNu <= 0 ? '− Tab' : '+ Gevinst') + ' ved veksling mellem egne konti', nf(Math.abs(M.veksNu))], [(M.ovrNu <= 0 ? '− Kurstab' : '+ Kursgevinst') + ' og gebyr på retur og refusion', nf(Math.abs(M.ovrNu))], ['= Forventet før afskrivninger og skat', nf(res + erA + M.kursNu + M.veksNu + M.ovrNu), 'st'], ['Budget ' + Y + ' · uden kurs', nf(Bu('res')), 'lt']]))
+  var h1 = er26 ? hero('Budget & resultat ' + Y + ' · kun ejere', mio(fRes + erN + M.kursNu + M.veksNu + M.ovrNu) + ' kr. i dag — ' + mio(res + erA + M.kursNu + M.veksNu + M.ovrNu) + ' forventet før skat.', calc([['Realiseret til ' + fd(M.sidste), nf(fRes)], ['+ Booket · solgt, ikke afrejst', nf(M.sum('res','B',0,12))], ['+ Skøn · resten af året som ' + smN, nf(M.sum('res','K',0,12))], ['= Forventet resultat før kurs', nf(res), 'st'], ['+ Forsikringserstatning', nf(erA)], ['+ Kursgevinst valutakonti', nf(M.kursNu)], [(M.veksNu <= 0 ? '− Tab' : '+ Gevinst') + ' ved veksling mellem egne konti', nf(Math.abs(M.veksNu))], [(M.ovrNu <= 0 ? '− Kurstab' : '+ Kursgevinst') + ' og gebyr på kundebetalinger, retur og refusion', nf(Math.abs(M.ovrNu))], ['= Forventet før afskrivninger og skat', nf(res + erA + M.kursNu + M.veksNu + M.ovrNu), 'st'], ['Budget ' + Y + ' · uden kurs', nf(Bu('res')), 'lt']]))
     : hero('Budget & resultat ' + Y + ' · kun ejere', mio(M.sum('oms','B',0,12)) + ' kr. er booket for ' + Y + '.', calc([['Booket omsætning · ' + M.antal.booket + ' rejser', nf(M.sum('oms','B',0,12))], ['Skøn for resten · sat som 2026', nf(M.sum('oms','K',0,12))], ['= Forventet omsætning ' + Y, nf(oms), 'st'], ['Budget for ' + Y, 'ikke lagt endnu', 'lt']]));
   var faner = '<div style="display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;margin:0 0 16px"><span class="seg dk">' + aar.map(function(y){ return '<button data-aar="' + y + '" class="' + (y === Y ? 'on' : '') + '">' + y + '</button>'; }).join('') + '</span><span style="font-size:12.5px;color:#c9c5e6">Et nyt år får sin egen side, så snart den første rejse med afrejse det år er solgt (' + (aar[aar.length - 1] + 1) + ' er ikke oprettet endnu).</span></div>';
   var nt = '<div class="gk">'
@@ -1841,7 +1847,8 @@ function kontrolData(){
   var fee = sum(D.kortgebyr || [], function(x){ return x.d <= d ? x.b : 0; });
   var kundeBank = sum(B, function(l){ return l.kat === 'kunde' || (l.kat === 'refusion' && l.dkk < 0) ? l.dkk : 0; });
   var P26 = sum(kunde, function(x){ return x.d >= A1 && x.d <= d ? x.b : 0; });
-  var kundePanda = P26 - psp(d) + psp(d0) - fee;
+  var kkL = (D.kkurs || []).filter(function(x){ return x.d >= A1 && x.d <= d; }), kkS = sum(kkL, function(x){ return x.b; });
+  var kundePanda = P26 - psp(d) + psp(d0) - fee + kkS;
   var F = (D.ford || []).filter(function(x){ return x.d <= d; }), Fok = F.filter(function(x){ return x.kat !== 'kunde'; });
   var levBank = -sum(B, function(l){ return l.kat === 'leverandoer' ? l.dkk : 0; }), levF = sum(F, function(x){ return x.kat === 'leverandoer' ? x.b : 0; });
   var retBank = sum(B, function(l){ return l.kat === 'refusion' && l.dkk > 0 ? l.dkk : 0; }), retF = -sum(F, function(x){ return x.kat === 'refusion' ? x.b : 0; });
@@ -1872,7 +1879,7 @@ function kontrolData(){
   var laase = [
     { n: 'Bankens saldo pr. konto', a: konti.filter(function(k){ return k.sen; }).length + ' af ' + konti.length + ' konti · ' + sum(konti, function(k){ return k.pts.length; }) + ' kontrolpunkter', diff: sum(konti, function(k){ return sum(k.afv, function(x){ return Math.abs(x.vores - x.bank); }); }), tol: 0.005, mangler: konti.some(function(k){ return !k.sen; }), note: 'Primo + alle banklinjer til og med datoen skal give bankens egen saldo på øret.' },
     { n: 'Alle banklinjer har en kategori', a: D.bank.length + ' linjer', diff: udenKat.length, tol: 0.5, antal: 1, note: uklare.length ? uklare.length + ' linjer står som uklare (' + nf(-sum(uklare, function(l){ return l.dkk; })) + ' kr.) — de tæller med, men kontoen er ikke afgjort.' : 'Ingen uklare linjer.' , gul: uklare.length > 0 },
-    { n: 'Kundesiden', a: 'bank ' + nf(kundeBank) + ' · Panda ' + nf(kundePanda), diff: kundeBank - kundePanda, tol: 1000, note: 'Bankens kundelinjer og refusioner mod registrerede kundebetalinger, minus kort der ikke er udbetalt endnu (' + nf(psp(d)) + ') og kortgebyr (' + nf(fee) + ').' },
+    { n: 'Kundesiden', a: 'bank ' + nf(kundeBank) + ' · Panda ' + nf(kundePanda), diff: kundeBank - kundePanda, tol: 1000, note: 'Bankens kundelinjer og refusioner mod registrerede kundebetalinger, minus kort der ikke er udbetalt endnu (' + nf(psp(d)) + ') og kortgebyr (' + nf(fee) + ')' + (kkL.length ? ', plus kursforskel på ' + kkL.length + ' betalinger i anden valuta (' + (kkS < 0 ? '−' : '') + nf2(Math.abs(kkS)) + ' kr., står i resultatet)' : '') + '.' },
     { n: 'Leverandørsiden', a: 'bank ' + nf(levBank) + ' · fordelt ' + nf(levF), diff: levBank - levF, tol: 100, note: 'Hver leverandørbetaling i banken skal være fordelt fuldt ud på rejser eller navngivne poster.' },
     { n: 'Penge retur og erstatninger', a: 'bank ' + nf(retBank) + ' · fordelt ' + nf(retF), diff: retBank - retF, tol: 1000, note: 'Penge retur fra leverandører og forsikring skal være lagt på en rejse eller som erstatning.' },
     { n: 'Rejsernes indkøb', a: 'ydelser ' + nf(dir) + ' · betalt ' + nf(Fa + foerAfr) + ' · skyldigt ' + nf(udest), diff: dir - Fa - foerAfr - udest, tol: 100, note: 'Indkøbet på de afrejste rejser = betalt i år + betalt før årets start + det, der ikke er betalt endnu.' },
@@ -1881,7 +1888,7 @@ function kontrolData(){
     { n: 'Balancen går op', a: 'aktiver − gæld − egenkapital', diff: U, tol: 1000, note: 'Forskellen, der er opstået i året. Den skal være nul; småbeløb er kursafrunding på kortudbetalinger i norske kroner.' + (tr ? ' En overførsel mellem egne konti er undervejs og holdes ude af vekslingstabet.' : '') }
   ];
   laase.forEach(function(l){ l.ok = Math.abs(l.diff) < l.tol && !l.mangler; l.farve = l.mangler ? 'a' : !l.ok ? 'r' : l.gul ? 'a' : (!l.antal && Math.abs(l.diff) >= 1) ? '' : 'g'; });
-  return (KT = { d: d, d0: d0, konti: konti, laase: laase, b0: b0, b1: b1, U: U, e0n: e0n, uden: uden, kurs: refKurs(d), paaKunde: paaKunde, roede: laase.filter(function(l){ return l.farve === 'r'; }).length, gule: laase.filter(function(l){ return l.farve === 'a'; }).length, stoerst: Math.max.apply(null, laase.filter(function(l){ return !l.antal; }).map(function(l){ return Math.abs(l.diff); })), klar: !!(D.fordOk && D.kortOk && (D.bsp || []).length && (D.saldo || []).length && (D.forud || []).length) });
+  return (KT = { d: d, d0: d0, konti: konti, laase: laase, b0: b0, b1: b1, U: U, e0n: e0n, uden: uden, kurs: refKurs(d), kkurs: kkL, paaKunde: paaKunde, roede: laase.filter(function(l){ return l.farve === 'r'; }).length, gule: laase.filter(function(l){ return l.farve === 'a'; }).length, stoerst: Math.max.apply(null, laase.filter(function(l){ return !l.antal; }).map(function(l){ return Math.abs(l.diff); })), klar: !!(D.fordOk && D.kortOk && (D.bsp || []).length && (D.saldo || []).length && (D.forud || []).length) });
 }
 function sKontrol(){
   var K = kontrolData(), b0 = K.b0, b1 = K.b1;
@@ -1922,10 +1929,11 @@ function sKontrol(){
     + hd('Kontrol')
     + br('Aktiver − gæld − egenkapital', function(b){ return b.diff; }, 'tallet 1. januar er åbningsforskellen mod e-conomic; bevægelsen er det, der er opstået i året og skal være nul', 1)
     + '</table></div><p class="note"><b>Åbningsforskellen</b> på ' + kr(b0.diff) + ' kr. findes allerede 1. januar og er ikke en fejl i årets tal: Panda opgør forudbetalinger rejse for rejse efter de penge, der faktisk er gået ind og ud, mens Martinsen bogfører hele salgsprisen og et tilgodehavende. <b>Bevægelsen</b> på ' + kr(K.U) + ' kr. er kontrollen: alt, der er sket på banken i år, er landet i resultatet eller i en af posterne ovenfor. Afskrivninger, skat og skyldige omkostninger pr. dags dato er ikke med.</p></div>';
-  var t4 = (K.uden.length || K.kurs.length) ? '<div class="card pad0"><div class="ch"><span class="t">Poster uden kunderejse</span><span class="s">Fundet af kontrollen · nu med i resultatet</span></div><div class="sc"><table>'
+  var t4 = (K.uden.length || K.kurs.length || K.kkurs.length) ? '<div class="card pad0"><div class="ch"><span class="t">Poster uden kunderejse</span><span class="s">Fundet af kontrollen · nu med i resultatet</span></div><div class="sc"><table>'
     + '<tr><th class="l">Post</th><th class="l">Hvor i resultatet</th><th>Kr.</th></tr>'
     + K.uden.filter(function(x){ return Math.abs(x.b) >= 0.5; }).map(function(x){ return '<tr><td class="wrapc" style="text-align:left"><b>' + esc(x.r) + '</b><br><span class="dim">' + fd(x.d) + ' · linje ' + x.i + ' · ' + esc(x.note || x.m) + '</span></td><td class="l">' + (x.studie ? 'Løn og drift · 2770 Rejseudgifter' : 'Kurstab og gebyr på retur og refusion') + '</td><td>' + kr(x.b) + '</td></tr>'; }).join('')
     + K.kurs.map(function(x){ return '<tr><td class="wrapc" style="text-align:left"><b>' + esc(x.r) + (x.navn ? ' · ' + esc(x.navn) : '') + '</b><br><span class="dim">Kunden har fået alt retur i egen valuta; forskellen i kroner mellem ind og ud</span></td><td class="l">Kurstab og gebyr på retur og refusion</td><td>' + kr(x.b) + '</td></tr>'; }).join('')
+    + K.kkurs.map(function(x){ return '<tr><td class="wrapc" style="text-align:left"><b>' + esc(x.r) + '</b><br><span class="dim">' + fd(x.d) + ' · ' + esc(x.linje) + ' · rejsen er i kroner, kunden betalte i anden valuta: krediteret ' + nf2(x.kunde) + ' kr., banken fik ' + nf2(x.bank) + ' kr.</span></td><td class="l">Kurstab og gebyr på kundebetalinger, retur og refusion</td><td>' + kr2(-x.b) + '</td></tr>'; }).join('')
     + '</table></div><p class="note">Positive tal er udgifter. Disse dele af leverandørbetalinger lå i fordelingen uden en kunderejse og talte derfor hverken i rejsernes indkøb eller i driften.</p></div>' : '';
   return h + '<div class="grid" style="gap:14px">' + t1 + t2 + t3 + t4 + '</div>';
 }
